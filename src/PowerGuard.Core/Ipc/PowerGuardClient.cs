@@ -61,6 +61,17 @@ public sealed class PowerGuardClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Sends events.subscribe and returns the stream to read <see cref="IpcEvent"/> frames from.
+    /// The connection carries only events afterwards.
+    /// </summary>
+    public async Task<Stream> SubscribeAsync(CancellationToken ct = default)
+    {
+        var r = await SendAsync(Commands.EventsSubscribe, null, ct).ConfigureAwait(false);
+        if (!r.Ok) throw new IpcProtocolException(r.Error?.Message ?? "Subscription refused.");
+        return _stream;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _stream.DisposeAsync().ConfigureAwait(false);

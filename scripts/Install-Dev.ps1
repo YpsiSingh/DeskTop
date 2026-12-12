@@ -23,6 +23,7 @@ Write-Host "Owner: $Owner ($ownerSid)"
 
 dotnet publish src/PowerGuard.Service -c Release -o "$InstallDir" --nologo
 dotnet publish src/PowerGuard.Cli -c Release -r win-x64 --self-contained false -o "$InstallDir" --nologo
+dotnet publish src/PowerGuard.Tray -c Release -r win-x64 --self-contained false -o "$InstallDir" --nologo
 
 # Owner SID for first start (HKLM\SOFTWARE\PowerGuard is writable by admins only).
 New-Item -Path 'HKLM:\SOFTWARE\PowerGuard' -Force | Out-Null
@@ -48,4 +49,12 @@ $sddl = "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRRC;;;$owner
 sc.exe sdset PowerGuard $sddl | Out-Null
 
 Start-Service PowerGuard
+
+# Tray app starts at the owner's sign-in only (the owner's own Run key).
+$runKey = "Registry::HKEY_USERS\$ownerSid\Software\Microsoft\Windows\CurrentVersion\Run"
+if (Test-Path "Registry::HKEY_USERS\$ownerSid") {
+    Set-ItemProperty -Path $runKey -Name PowerGuard -Value "`"$InstallDir\PowerGuard.Tray.exe`""
+} else {
+    Write-Warning "The owner's registry hive isn't loaded; add $InstallDir\PowerGuard.Tray.exe to their startup manually."
+}
 Write-Host "Installed. Try: & '$InstallDir\pg.exe' status"

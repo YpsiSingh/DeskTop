@@ -34,9 +34,6 @@ public static partial class CliParser
           pg usage verify                        Check the usage log hash chain
         """;
 
-    [GeneratedRegex(@"^(?:(?<h>\d+)h)?(?:(?<m>\d+)m)?(?:(?<s>\d+)s)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DurationRegex();
-
     public static ParsedCommand Parse(IReadOnlyList<string> argv, int currentSessionId = 0)
     {
         if (argv.Count == 0 || argv[0] is "-h" or "--help" or "help")
@@ -168,18 +165,10 @@ public static partial class CliParser
         o.Optional("--in") is { } s ? (int)ParseDuration(s).TotalSeconds : 0;
 
     /// <summary>Parses 30s, 10m, 2h, 1h30m, or a bare number of minutes.</summary>
-    public static TimeSpan ParseDuration(string text)
-    {
-        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes))
-            return TimeSpan.FromMinutes(minutes);
-        var m = DurationRegex().Match(text.Trim());
-        if (!m.Success || text.Trim().Length == 0)
-            throw new CliUsageException($"'{text}' is not a duration (examples: 30s, 10m, 2h, 1h30m).");
-        int Get(string g) => m.Groups[g].Success ? int.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture) : 0;
-        var span = new TimeSpan(Get("h"), Get("m"), Get("s"));
-        if (span > TimeSpan.FromDays(7)) throw new CliUsageException("Durations are limited to 7 days.");
-        return span;
-    }
+    public static TimeSpan ParseDuration(string text) =>
+        PowerGuard.Core.Config.DurationParser.TryParse(text, out var t)
+            ? t
+            : throw new CliUsageException($"'{text}' is not a duration of up to 7 days (examples: 30s, 10m, 2h, 1h30m).");
 
     /// <summary>Minimal option bag: --name value, --flag, positionals. Tracks what was consumed.</summary>
     private sealed class Options

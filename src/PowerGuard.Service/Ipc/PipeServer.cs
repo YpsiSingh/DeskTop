@@ -14,14 +14,16 @@ public sealed class PipeServer : BackgroundService
     private const int MaxInstances = 16;
 
     private readonly RequestDispatcher _dispatcher;
+    private readonly EventHub _events;
     private readonly ConfigStore _config;
     private readonly ILogger<PipeServer> _log;
     private readonly SemaphoreSlim _slots = new(MaxInstances - 1);
     private CancellationTokenSource _ownerChanged = new();
 
-    public PipeServer(RequestDispatcher dispatcher, ConfigStore config, ILogger<PipeServer> log)
+    public PipeServer(RequestDispatcher dispatcher, EventHub events, ConfigStore config, ILogger<PipeServer> log)
     {
         _dispatcher = dispatcher;
+        _events = events;
         _config = config;
         _log = log;
         string lastOwner = config.OwnerSid;
@@ -81,6 +83,22 @@ public sealed class PipeServer : BackgroundService
         }
     }
 
+    /// <summary>After events.subscribe the connection only carries server-to-client events.</summary>
+    private async Task StreamEventsAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
+    {
+        using var sub = _events.Subscribe();
+        // Detect the client closing: a subscriber never sends again, so a completed read means EOF.
+        var closed = pipe.ReadAsync(new byte[1], stoppingToken).AsTask();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        _ = closed.ContinueWith(_ => cts.Cancel(), TaskScheduler.Default);
+        try
+        {
+            await foreach (var evt in sub.Reader.ReadAllAsync(cts.Token).ConfigureAwait(false))
+                await IpcFraming.WriteAsync(pipe, evt, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private async Task ServeAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
         try
@@ -107,6 +125,12 @@ public sealed class PipeServer : BackgroundService
 
                     var response = await _dispatcher.DispatchAsync(caller, request, stoppingToken).ConfigureAwait(false);
                     await IpcFraming.WriteAsync(pipe, response, stoppingToken).ConfigureAwait(false);
+
+                    if (response.Ok && request.Command == Commands.EventsSubscribe)
+                    {
+                        await StreamEventsAsync(pipe, stoppingToken).ConfigureAwait(false);
+                        return;
+                    }
                 }
             }
         }

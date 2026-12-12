@@ -12,8 +12,13 @@ namespace PowerGuard.Service.Win32;
 public sealed class WindowsPowerManager : IPowerManager
 {
     private readonly ILogger<WindowsPowerManager> _log;
+    private readonly Helpers.ISessionLocker _locker;
 
-    public WindowsPowerManager(ILogger<WindowsPowerManager> log) => _log = log;
+    public WindowsPowerManager(ILogger<WindowsPowerManager> log, Helpers.ISessionLocker locker)
+    {
+        _log = log;
+        _locker = locker;
+    }
 
     public Task ShutdownAsync(bool restart, bool force, TimeSpan grace, string reason, CancellationToken ct = default) =>
         Task.Run(() => Shutdown(restart, force, grace, reason), ct);
@@ -50,11 +55,8 @@ public sealed class WindowsPowerManager : IPowerManager
                 throw new Win32Exception();
         }, ct);
 
-    public Task LockSessionAsync(int sessionId, CancellationToken ct = default) =>
-        Task.Run(() =>
-        {
-            if (!WindowsSessionManager.Disconnect(sessionId)) throw new Win32Exception();
-        }, ct);
+    /// <summary>LockWorkStation inside the session via its helper; disconnect as a fallback.</summary>
+    public Task LockSessionAsync(int sessionId, CancellationToken ct = default) => _locker.LockAsync(sessionId, ct);
 
     private static unsafe void EnableShutdownPrivilege()
     {

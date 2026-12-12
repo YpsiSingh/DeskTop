@@ -22,3 +22,9 @@ SE_SHUTDOWN_NAME
 SHUTDOWN_FLAGS
 SHUTDOWN_REASON
 MESSAGEBOX_STYLE
+WTSQueryUserToken
+DuplicateTokenEx
+CreateEnvironmentBlock
+DestroyEnvironmentBlock
+CreateProcessAsUser
+PROCESS_CREATION_FLAGS

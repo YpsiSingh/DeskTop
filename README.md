@@ -13,8 +13,8 @@ assumptions.
 |---|---|---|
 | 1 | Solution skeleton, Core models, config + validation + ACLs, service with named-pipe IPC and owner auth | **Done** |
 | 2 | Session enumeration, logoff (single/all), shutdown/restart with countdown and cancel, CLI | **Done** |
-| 3 | Tray app, pending actions, settings shell, warnings/toasts | Next |
-| 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | |
+| 3 | Tray app, pending actions, settings shell, warnings/toasts | **Done** |
+| 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | Next |
 | 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | |
 | 6 | Trigger engine and all triggers | |
 | 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | |
@@ -25,7 +25,7 @@ assumptions.
 src/PowerGuard.Core      net8.0   config, validation, IPC contract + dispatcher, owner authorization, abstractions
 src/PowerGuard.Service   Windows  Windows Service: pipe server, token checks, ACLs, Event Log
 src/PowerGuard.Cli       Windows  pg.exe
-src/PowerGuard.Tray      Windows  WPF tray app (skeleton until Phase 3)
+src/PowerGuard.Tray      Windows  WPF tray app; also the per-session helper (--session-helper)
 tests/PowerGuard.Tests            xUnit + Moq
 scripts/Install-Dev.ps1           developer install (elevated)
 ```
@@ -37,8 +37,9 @@ dotnet build PowerGuard.sln
 dotnet test tests/PowerGuard.Tests
 ```
 
-On Windows all tests run. On Linux/macOS the projects other than the WPF tray app build with
-`EnableWindowsTargeting`, and the 4 tests that need real pipes, tokens and ACLs are skipped.
+On Windows all tests run. On Linux/macOS everything builds with `EnableWindowsTargeting` (the WPF
+tray needs an SDK that ships the WindowsDesktop targets, i.e. Microsoft's own build), and the tests
+that need real pipes, tokens and ACLs are skipped.
 
 ## Try Phase 1
 
@@ -60,9 +61,18 @@ Notes on Phase 2 behaviour:
 - Only one action can be pending; a second request gets `Conflict` until `pg cancel`.
 - Countdowns are wall-clock deadlines re-checked every 15 s, so a countdown that spans sleep fires right
   after resume instead of drifting.
-- Warnings use `WTSSendMessage` boxes for now; Phase 3 switches to toasts via the session helper.
-- `pg lock` disconnects the session (which shows the lock screen) until the session helper can call
-  `LockWorkStation` in Phase 3.
+
+Phase 3 adds:
+- The tray app (owner only): Shut down / Restart (Now, 5, 15, 30, 60 min, Custom), Sleep/Lock, Log off
+  (Me, each signed-in user, All), Pending action (Cancel, Extend +15/+30/+60), Usage today, Settings, Exit.
+  A countdown banner with Cancel and +15 shows while an action is pending. Light/dark follows Windows.
+- Settings window with the eight tabs; General, Users & Session Limits, Notifications and About are live,
+  the rest fill in with later phases.
+- A session helper the service starts in every signed-in session (`PowerGuard.Tray.exe --session-helper`,
+  via `CreateProcessAsUser`). It reports idle time from `GetLastInputInfo`, shows toast-style warnings,
+  locks with `LockWorkStation`, and (only if enabled) samples the foreground app. If it isn't running,
+  warnings fall back to `WTSSendMessage`.
+- `SERVICE_CONTROL_SESSIONCHANGE` and power events are now handled by the service host.
 
 Signed in as any other user, `pg status` prints "PowerGuard is managed by another user." and the
 attempt shows up in the Application Event Log (source PowerGuard) and in

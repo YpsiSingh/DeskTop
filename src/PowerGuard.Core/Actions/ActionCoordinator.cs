@@ -75,6 +75,7 @@ public sealed class ActionCoordinator : IDisposable
             pending = new PendingAction(Guid.NewGuid().ToString("N"), request.Action, request.Target, request.Force,
                 now, now + request.Delay, request.Source, request.RequestedBySid, request.Silent);
             _pending = pending;
+            _extendClosed = false;
             _pendingCts = cts = new CancellationTokenSource();
             _runner = Task.Run(() => RunAsync(pending, cts.Token), CancellationToken.None);
         }
@@ -114,16 +115,40 @@ public sealed class ActionCoordinator : IDisposable
         return cancelled;
     }
 
+    /// <summary>Pushes the pending deadline back. Returns the updated action, or null if nothing is pending.</summary>
+    public PendingAction? Extend(TimeSpan by, string? bySid)
+    {
+        PendingAction updated;
+        lock (_gate)
+        {
+            if (_pending is null || _extendClosed) return null;
+            updated = _pending with { DeadlineUtc = _pending.DeadlineUtc + by };
+            _pending = updated;
+            _warningsReset = true;
+        }
+        _audit.Write(new AuditEntry(_clock.UtcNow, "ActionExtended",
+            $"{updated.Action} postponed by {by.TotalMinutes:0} min to {updated.DeadlineUtc:u}.",
+            AuditSeverity.Info, bySid, Command: "action.extend"));
+        PendingChanged?.Invoke(updated);
+        return updated;
+    }
+
+    private bool _warningsReset;
+    private bool _extendClosed;
+
+    private List<TimeSpan> WarningThresholds(PowerGuardConfig cfg, TimeSpan remaining) =>
+        cfg.WarningMinutes
+            .Select(m => TimeSpan.FromMinutes(m))
+            .Where(w => w < remaining)
+            .OrderByDescending(w => w)
+            .ToList();
+
     private async Task RunAsync(PendingAction pending, CancellationToken ct)
     {
         try
         {
             var cfg = _config();
-            var warnings = cfg.WarningMinutes
-                .Select(m => TimeSpan.FromMinutes(m))
-                .Where(w => w < pending.DeadlineUtc - pending.CreatedUtc)
-                .OrderByDescending(w => w)
-                .ToList();
+            var warnings = WarningThresholds(cfg, pending.DeadlineUtc - pending.CreatedUtc);
 
             if (!pending.Silent && pending.DeadlineUtc > pending.CreatedUtc)
                 await NotifyAsync(pending, "PowerGuard", Message(pending, pending.DeadlineUtc - _clock.UtcNow), ct)
@@ -132,8 +157,30 @@ public sealed class ActionCoordinator : IDisposable
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
+                lock (_gate)
+                {
+                    // Pick up extensions (same Id, later deadline).
+                    if (_pending is not null && _pending.Id == pending.Id) pending = _pending;
+                }
                 var remaining = pending.DeadlineUtc - _clock.UtcNow;
-                if (remaining <= TimeSpan.Zero) break;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    lock (_gate)
+                    {
+                        // Claim the deadline atomically so a concurrent Extend can't be lost.
+                        if (_pending is not null && _pending.Id == pending.Id && _pending.DeadlineUtc > _clock.UtcNow) continue;
+                        _extendClosed = true;
+                    }
+                    break;
+                }
+                lock (_gate)
+                {
+                    if (_warningsReset)
+                    {
+                        _warningsReset = false;
+                        warnings = WarningThresholds(cfg, remaining);
+                    }
+                }
 
                 // Fire every warning threshold we have reached (several at once after a resume).
                 var due = warnings.Where(w => remaining <= w).ToList();
@@ -151,7 +198,7 @@ public sealed class ActionCoordinator : IDisposable
 
             lock (_gate)
             {
-                if (!ReferenceEquals(_pending, pending)) return; // cancelled between checks
+                if (_pending is null || _pending.Id != pending.Id) return; // cancelled
             }
 
             await ExecuteAsync(pending, cfg, ct).ConfigureAwait(false);
@@ -173,7 +220,8 @@ public sealed class ActionCoordinator : IDisposable
     {
         lock (_gate)
         {
-            if (!ReferenceEquals(_pending, pending)) return;
+            if (_pending is null || _pending.Id != pending.Id) return;
+            pending = _pending;
             _pending = null;
         }
         if (outcome == ActionOutcome.Executed)
@@ -217,7 +265,7 @@ public sealed class ActionCoordinator : IDisposable
                     await _delay(grace, ct).ConfigureAwait(false);
                     lock (_gate)
                     {
-                        if (!ReferenceEquals(_pending, p)) throw new OperationCanceledException();
+                        if (_pending is null || _pending.Id != p.Id) throw new OperationCanceledException();
                     }
                 }
                 foreach (var s in targets)

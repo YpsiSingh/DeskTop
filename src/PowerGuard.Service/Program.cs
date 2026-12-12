@@ -10,6 +10,8 @@ using PowerGuard.Service.Hosting;
 using PowerGuard.Service.Ipc;
 using PowerGuard.Service.Security;
 using PowerGuard.Service.Win32;
+using PowerGuard.Service.Helpers;
+using PowerGuard.Core.Usage;
 using Serilog;
 using Serilog.Events;
 
@@ -39,6 +41,8 @@ public static class Program
         {
             var builder = Host.CreateApplicationBuilder(args);
             builder.Services.AddWindowsService(o => o.ServiceName = "PowerGuard");
+            if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+                builder.Services.AddSingleton<IHostLifetime, PowerGuardServiceLifetime>();
             builder.Services.AddSerilog();
             ConfigureServices(builder.Services, paths);
             builder.Build().Run();
@@ -64,9 +68,19 @@ public static class Program
         services.AddSingleton<IAuditLog>(_ => new InMemoryAuditLog(500, SerilogAuditSink.Write));
         services.AddSingleton(sp => CreateConfigStore(paths, sp.GetRequiredService<IFileAclManager>()));
 
+        services.AddSingleton<SystemEventSource>();
+        services.AddSingleton<ISystemEventSource>(sp => sp.GetRequiredService<SystemEventSource>());
+        services.AddSingleton<EventHub>();
         services.AddSingleton<ISessionManager, WindowsSessionManager>();
+        services.AddSingleton<WtsNotifier>();
+        services.AddSingleton<IdleTracker>();
+        services.AddSingleton<IIdleMonitor>(sp => sp.GetRequiredService<IdleTracker>());
+        services.AddSingleton<HelperLauncher>();
+        services.AddSingleton<SessionHelperManager>();
+        services.AddHostedService(sp => sp.GetRequiredService<SessionHelperManager>());
+        services.AddSingleton<INotifier>(sp => sp.GetRequiredService<SessionHelperManager>());
+        services.AddSingleton<ISessionLocker>(sp => sp.GetRequiredService<SessionHelperManager>());
         services.AddSingleton<IPowerManager, WindowsPowerManager>();
-        services.AddSingleton<INotifier, WtsNotifier>();
         services.AddSingleton(sp =>
         {
             var config = sp.GetRequiredService<ConfigStore>();
@@ -82,6 +96,8 @@ public static class Program
         services.AddSingleton<IRequestHandler, SessionsListHandler>();
         services.AddSingleton<IRequestHandler, ActionScheduleHandler>();
         services.AddSingleton<IRequestHandler, ActionCancelHandler>();
+        services.AddSingleton<IRequestHandler>(sp => new ActionExtendHandler(sp.GetRequiredService<ActionCoordinator>()));
+        services.AddSingleton<IRequestHandler, EventsSubscribeHandler>();
         services.AddSingleton<IRequestHandler, ConfigGetHandler>();
         services.AddSingleton<IRequestHandler, ConfigSetHandler>();
         services.AddSingleton<IRequestHandler, OwnerSetHandler>();
@@ -92,6 +108,7 @@ public static class Program
                 sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>());
         });
 
+        services.AddHostedService<EventPublisher>();
         services.AddHostedService<PipeServer>();
     }
 
