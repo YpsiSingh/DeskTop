@@ -143,6 +143,14 @@ internal static class PgMain
             return ExitOk;
         }
 
+        if (cmd.Command is Commands.UsageToday or Commands.UsageQuery or Commands.UsageVerify
+            && response.Result?["text"] is { } text)
+        {
+            Console.WriteLine(text.GetValue<string>());
+            if (cmd.Command == Commands.UsageVerify && response.Result?["verified"]?.GetValue<bool>() == false) return ExitError;
+            return ExitOk;
+        }
+
         if (cmd.Command == Commands.ActionCancel)
         {
             Console.WriteLine($"Cancelled {response.Result?["cancelled"]?["action"]}.");

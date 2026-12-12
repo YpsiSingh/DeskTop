@@ -13,6 +13,7 @@ using PowerGuard.Service.Win32;
 using PowerGuard.Service.Helpers;
 using PowerGuard.Core.Usage;
 using PowerGuard.Core.Limits;
+using PowerGuard.Service.Usage;
 using Serilog;
 using Serilog.Events;
 
@@ -66,7 +67,9 @@ public static class Program
         services.AddSingleton<IClock>(SystemClock.Instance);
         services.AddSingleton<IFileAclManager, WindowsFileAclManager>();
         services.AddSingleton<IAccountResolver, WindowsAccountResolver>();
-        services.AddSingleton<IAuditLog>(_ => new InMemoryAuditLog(500, SerilogAuditSink.Write));
+        // Audit entries go to Serilog (file + Event Log), memory (last 500), and the hash-chained usage log.
+        services.AddSingleton<IAuditLog>(sp => new UsageAuditLog(new InMemoryAuditLog(500, SerilogAuditSink.Write),
+            new Lazy<UsageRecorder>(sp.GetRequiredService<UsageRecorder>)));
         services.AddSingleton(sp => CreateConfigStore(paths, sp.GetRequiredService<IFileAclManager>()));
 
         services.AddSingleton<SystemEventSource>();
@@ -79,7 +82,20 @@ public static class Program
         services.AddSingleton<HelperLauncher>();
         services.AddSingleton<SessionHelperManager>();
         services.AddHostedService(sp => sp.GetRequiredService<SessionHelperManager>());
-        services.AddSingleton<INotifier>(sp => sp.GetRequiredService<SessionHelperManager>());
+        services.AddSingleton<INotifier>(sp => new RecordingNotifier(sp.GetRequiredService<SessionHelperManager>(),
+            new Lazy<UsageRecorder>(sp.GetRequiredService<UsageRecorder>)));
+        services.AddSingleton<IUsageStore>(sp =>
+        {
+            sp.GetRequiredService<ConfigStore>(); // folder is created and secured first
+            return new SqliteUsageStore(paths.UsageDb);
+        });
+        services.AddSingleton(sp => new UsageQueryService(sp.GetRequiredService<IUsageStore>(), sp.GetRequiredService<IClock>()));
+        services.AddSingleton<UsageRecorder>();
+        services.AddHostedService(sp => sp.GetRequiredService<UsageRecorder>());
+        services.AddSingleton<IRequestHandler, UsageTodayHandler>();
+        services.AddSingleton<IRequestHandler, UsageQueryHandler>();
+        services.AddSingleton<IRequestHandler, UsageVerifyHandler>();
+        services.AddSingleton<IRequestHandler>(sp => new UsageExportHandler(sp.GetRequiredService<UsageQueryService>()));
         services.AddSingleton<ISessionLocker>(sp => sp.GetRequiredService<SessionHelperManager>());
         services.AddSingleton<IPowerManager, WindowsPowerManager>();
         services.AddSingleton(sp =>

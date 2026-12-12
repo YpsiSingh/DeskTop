@@ -43,11 +43,26 @@ public interface IIdleMonitor
     TimeSpan? GetIdleTime(int sessionId);
 }
 
-/// <summary>Append-only usage store (SQLite, Phase 5).</summary>
+/// <summary>Append-only usage store (SQLite at %ProgramData%\PowerGuard\usage.db).</summary>
 public interface IUsageStore
 {
+    /// <summary>Appends events in one transaction, extending the hash chain.</summary>
     Task AppendAsync(IEnumerable<UsageEvent> events, CancellationToken ct = default);
+
+    /// <summary>Recomputes the whole hash chain.</summary>
     Task<HashChainResult> VerifyAsync(CancellationToken ct = default);
+
+    /// <summary>Raw events with timestamps in [fromUtc, toUtc).</summary>
+    Task<IReadOnlyList<Usage.RawEventRow>> ReadEventsAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
+
+    Task<DateTimeOffset?> GetHeartbeatAsync(CancellationToken ct = default);
+    Task SetHeartbeatAsync(DateTimeOffset utc, CancellationToken ct = default);
+
+    Task AppendAppSamplesAsync(IEnumerable<Usage.AppSample> samples, CancellationToken ct = default);
+    Task<IReadOnlyList<Usage.AppUsageTotal>> GetAppUsageAsync(DateOnly from, DateOnly to, string? userSid, CancellationToken ct = default);
+
+    /// <summary>Stores derived sessions and daily summaries as a new revision (rows are never edited).</summary>
+    Task SaveDerivedAsync(Usage.UsageReport report, TimeZoneInfo tz, CancellationToken ct = default);
 }
 
 /// <summary>Provides the current time; lets tests control the clock.</summary>

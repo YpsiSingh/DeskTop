@@ -15,8 +15,8 @@ assumptions.
 | 2 | Session enumeration, logoff (single/all), shutdown/restart with countdown and cancel, CLI | **Done** |
 | 3 | Tray app, pending actions, settings shell, warnings/toasts | **Done** |
 | 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | **Done** |
-| 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | Next |
-| 6 | Trigger engine and all triggers | |
+| 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | **Done** |
+| 6 | Trigger engine and all triggers | Next |
 | 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | |
 
 ## Layout
@@ -84,6 +84,28 @@ Phase 4 adds:
 - Clock-time schedules (e.g. log everyone off at 22:30 on school nights) on the Schedule tab. They are
   DST-safe: a time in the spring-forward gap runs at the first valid minute; a repeated fall-back time
   runs once.
+
+Phase 5 adds usage logging to `%ProgramData%\PowerGuard\usage.db` (SQLite, WAL, inside the
+SYSTEM + owner folder):
+- **RawEvents** (append-only; UPDATE/DELETE blocked by triggers): boot, shutdown, restart, sleep,
+  hibernate, resume, unexpected shutdown (no clean-shutdown marker; Event ID 6008 noted), logon, logoff,
+  lock, unlock, remote/console connect and disconnect, idle/active transitions (idle threshold, default
+  5 min), every warning shown, and PowerGuard's audit trail (who or which trigger caused each action,
+  extensions, cancellations, rejected callers). Each row stores UTC, the local offset, user SID/name,
+  session id, and `SHA-256(previous hash ‖ row)`.
+- A heartbeat every 60 s. After a crash, open sessions are closed at the last heartbeat and flagged
+  "estimated end".
+- **UsageSessions** and **DailySummary** are derived nightly and stored as new revisions (never edited).
+  **AppUsage** is filled only when foreground-app tracking is switched on.
+- Completed months are archived to `archive\usage-YYYY-MM.csv.gz`; rows older than `retentionDays`
+  (default 365) are then removed, and the chain stays verifiable from the archive point.
+
+```powershell
+pg usage today
+pg usage --from 2026-12-01 --to 2026-12-12 --user kid
+pg usage export --format csv --out C:\Reports\usage.csv
+pg usage verify        # "Integrity verified (N rows)" or "Integrity broken at row N"
+```
 
 Signed in as any other user, `pg status` prints "PowerGuard is managed by another user." and the
 attempt shows up in the Application Event Log (source PowerGuard) and in

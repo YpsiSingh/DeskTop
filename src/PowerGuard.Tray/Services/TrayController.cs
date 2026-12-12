@@ -184,7 +184,7 @@ public sealed class TrayController : IDisposable
         try
         {
             var r = await _service.SendAsync(Commands.UsageToday);
-            var text = r.Ok ? UsageText.Today(r.Result)
+            var text = r.Ok ? r.Result?["text"]?.GetValue<string>() ?? UsageText.Today(r.Result)
                 : r.Error?.Code == IpcErrorCodes.UnknownCommand ? "Usage logging is not available in this version yet."
                 : r.Error?.Message ?? "";
             WpfMessageBox.Show(text, "PowerGuard: usage today", WpfButton.OK, WpfImage.Information);
