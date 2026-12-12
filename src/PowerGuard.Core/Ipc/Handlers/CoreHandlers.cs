@@ -33,9 +33,11 @@ public sealed class StatusHandler : IRequestHandler
     private readonly IAccountResolver _accounts;
     private readonly IClock _clock;
     private readonly DateTimeOffset _startedUtc;
+    private readonly Func<Actions.PendingAction?> _pending;
 
-    public StatusHandler(ConfigStore config, IAccountResolver accounts, IClock clock)
+    public StatusHandler(ConfigStore config, IAccountResolver accounts, IClock clock, Func<Actions.PendingAction?>? pending = null)
     {
+        _pending = pending ?? (() => null);
         _config = config;
         _accounts = accounts;
         _clock = clock;
@@ -58,7 +60,7 @@ public sealed class StatusHandler : IRequestHandler
             ["serverTimeUtc"] = _clock.UtcNow,
             ["uptimeSeconds"] = (long)(_clock.UtcNow - _startedUtc).TotalSeconds,
             ["paused"] = false,
-            ["pendingAction"] = null,
+            ["pendingAction"] = IpcJson.ToNode(_pending()),
         });
     }
 }

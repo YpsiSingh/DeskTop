@@ -105,6 +105,31 @@ internal static class PgMain
             return ExitOk;
         }
 
+        if (cmd.Command == Commands.SessionsList && response.Result is JsonArray sessions)
+        {
+            Console.WriteLine($"{"ID",4}  {"User",-28} {"State",-12} {"Logon (local)",-20} Remote");
+            foreach (var x in sessions)
+            {
+                var user = x?["userName"] is null ? "" : $"{x["domain"]}\\{x["userName"]}";
+                var logon = x?["logonTimeUtc"]?.GetValue<DateTimeOffset>().ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "";
+                Console.WriteLine($"{x?["sessionId"],4}  {user,-28} {x?["state"],-12} {logon,-20} {x?["isRemote"]}");
+            }
+            return ExitOk;
+        }
+
+        if (response.Result?["pendingAction"] is JsonObject p && cmd.Command == Commands.ActionSchedule)
+        {
+            var at = p["deadlineUtc"]!.GetValue<DateTimeOffset>().ToLocalTime();
+            Console.WriteLine($"{p["action"]} scheduled for {at:HH:mm:ss}. Cancel with: pg cancel");
+            return ExitOk;
+        }
+
+        if (cmd.Command == Commands.ActionCancel)
+        {
+            Console.WriteLine($"Cancelled {response.Result?["cancelled"]?["action"]}.");
+            return ExitOk;
+        }
+
         if (response.Result is not null)
             Console.WriteLine(response.Result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return ExitOk;

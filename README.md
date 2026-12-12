@@ -12,8 +12,8 @@ assumptions.
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Solution skeleton, Core models, config + validation + ACLs, service with named-pipe IPC and owner auth | **Done** |
-| 2 | Session enumeration, logoff (single/all), shutdown/restart with countdown and cancel, CLI | Next |
-| 3 | Tray app, pending actions, settings shell, warnings/toasts | |
+| 2 | Session enumeration, logoff (single/all), shutdown/restart with countdown and cancel, CLI | **Done** |
+| 3 | Tray app, pending actions, settings shell, warnings/toasts | Next |
 | 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | |
 | 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | |
 | 6 | Trigger engine and all triggers | |
@@ -48,7 +48,21 @@ From an elevated PowerShell prompt in the repository root:
 ./scripts/Install-Dev.ps1            # owner = you; use -Owner PC\name to choose someone else
 & "$env:ProgramFiles\PowerGuard\pg.exe" status
 & "$env:ProgramFiles\PowerGuard\pg.exe" config get
+pg sessions                      # who is signed in
+pg shutdown --in 10m             # warnings at T-5 and T-1, then shutdown
+pg cancel
+pg logoff --user kid --in 2m     # graceful: warns, waits gracePeriodSeconds, then signs out
+pg logoff --all --force
+pg lock                          # locks your own sessions
 ```
+
+Notes on Phase 2 behaviour:
+- Only one action can be pending; a second request gets `Conflict` until `pg cancel`.
+- Countdowns are wall-clock deadlines re-checked every 15 s, so a countdown that spans sleep fires right
+  after resume instead of drifting.
+- Warnings use `WTSSendMessage` boxes for now; Phase 3 switches to toasts via the session helper.
+- `pg lock` disconnects the session (which shows the lock screen) until the session helper can call
+  `LockWorkStation` in Phase 3.
 
 Signed in as any other user, `pg status` prints "PowerGuard is managed by another user." and the
 attempt shows up in the Application Event Log (source PowerGuard) and in

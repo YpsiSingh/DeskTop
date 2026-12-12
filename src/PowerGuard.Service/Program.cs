@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using PowerGuard.Core.Abstractions;
+using PowerGuard.Core.Actions;
 using PowerGuard.Core.Config;
 using PowerGuard.Core.Ipc;
 using PowerGuard.Core.Ipc.Handlers;
@@ -8,6 +9,7 @@ using PowerGuard.Core.Security;
 using PowerGuard.Service.Hosting;
 using PowerGuard.Service.Ipc;
 using PowerGuard.Service.Security;
+using PowerGuard.Service.Win32;
 using Serilog;
 using Serilog.Events;
 
@@ -62,8 +64,24 @@ public static class Program
         services.AddSingleton<IAuditLog>(_ => new InMemoryAuditLog(500, SerilogAuditSink.Write));
         services.AddSingleton(sp => CreateConfigStore(paths, sp.GetRequiredService<IFileAclManager>()));
 
+        services.AddSingleton<ISessionManager, WindowsSessionManager>();
+        services.AddSingleton<IPowerManager, WindowsPowerManager>();
+        services.AddSingleton<INotifier, WtsNotifier>();
+        services.AddSingleton(sp =>
+        {
+            var config = sp.GetRequiredService<ConfigStore>();
+            return new ActionCoordinator(sp.GetRequiredService<ISessionManager>(), sp.GetRequiredService<IPowerManager>(),
+                sp.GetRequiredService<INotifier>(), sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>(),
+                config.Snapshot);
+        });
+
         services.AddSingleton<IRequestHandler, PingHandler>();
-        services.AddSingleton<IRequestHandler, StatusHandler>();
+        services.AddSingleton<IRequestHandler>(sp => new StatusHandler(sp.GetRequiredService<ConfigStore>(),
+            sp.GetRequiredService<IAccountResolver>(), sp.GetRequiredService<IClock>(),
+            () => sp.GetRequiredService<ActionCoordinator>().Pending));
+        services.AddSingleton<IRequestHandler, SessionsListHandler>();
+        services.AddSingleton<IRequestHandler, ActionScheduleHandler>();
+        services.AddSingleton<IRequestHandler, ActionCancelHandler>();
         services.AddSingleton<IRequestHandler, ConfigGetHandler>();
         services.AddSingleton<IRequestHandler, ConfigSetHandler>();
         services.AddSingleton<IRequestHandler, OwnerSetHandler>();

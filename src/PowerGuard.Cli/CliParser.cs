@@ -20,6 +20,7 @@ public static partial class CliParser
         PowerGuard command line
 
           pg status                              Service, owner and pending action
+          pg sessions                            Signed-in sessions
           pg shutdown|restart|sleep|hibernate|lock [--in 10m] [--force]
           pg logoff --me | --user <name> | --all [--in 5m] [--force]
           pg cancel                              Cancel the pending action
@@ -48,6 +49,7 @@ public static partial class CliParser
         {
             "status" => new(Commands.Status, null),
             "ping" => new(Commands.Ping, null),
+            "sessions" => new(Commands.SessionsList, null),
             "shutdown" or "restart" or "sleep" or "hibernate" or "lock" => ParseAction(verb, opts),
             "logoff" => ParseLogoff(opts, currentSessionId),
             "cancel" => new(Commands.ActionCancel, null),

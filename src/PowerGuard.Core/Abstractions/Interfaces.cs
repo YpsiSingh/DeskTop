@@ -71,3 +71,9 @@ public interface IAccountResolver
     /// <summary>Display name for a SID, or null if it can't be translated.</summary>
     string? TryGetName(string sid);
 }
+
+/// <summary>Shows a message in a user session (toast via the session helper, WTSSendMessage fallback).</summary>
+public interface INotifier
+{
+    Task NotifyAsync(int sessionId, string title, string message, CancellationToken ct = default);
+}
