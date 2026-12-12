@@ -57,10 +57,13 @@ public sealed class SessionLimitTracker
     private readonly Dictionary<int, SessionState> _state = new();
     private readonly Dictionary<DailyUsageKey, DailyUsage> _daily;
     private DateTimeOffset? _lastTick;
+    private readonly Triggers.PauseState? _pause;
 
     public SessionLimitTracker(ISessionManager sessions, IIdleMonitor idle, INotifier notifier, IAuditLog audit,
-        IClock clock, Func<PowerGuardConfig> config, ILimitStateStore? store = null, TimeZoneInfo? timeZone = null)
+        IClock clock, Func<PowerGuardConfig> config, ILimitStateStore? store = null, TimeZoneInfo? timeZone = null,
+        Triggers.PauseState? pause = null)
     {
+        _pause = pause;
         _sessions = sessions;
         _idle = idle;
         _notifier = notifier;
@@ -141,6 +144,8 @@ public sealed class SessionLimitTracker
                     if (s.UserSid is not null) AddDaily(s.UserSid, now - gap.Value, now, active);
                 }
 
+                // Paused: keep counting, but don't warn or sign anyone out.
+                if (_pause?.IsPaused == true) continue;
                 var status = Evaluate(s, cfg, now);
                 if (status.RemainingMinutes is not { } remaining || status.Exempt || s.Cancelled || s.LoggedOff) continue;
 

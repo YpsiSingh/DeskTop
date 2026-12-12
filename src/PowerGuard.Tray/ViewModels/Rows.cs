@@ -79,3 +79,49 @@ public sealed partial class ScheduleRow : ObservableObject
         return error is null;
     }
 }
+
+/// <summary>Editable trigger row. Parameters are typed as "minutes=30; percent=20".</summary>
+public sealed partial class TriggerRow : ObservableObject
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
+    [ObservableProperty] private bool _enabled = true;
+    [ObservableProperty] private TriggerType _type = TriggerType.SystemIdle;
+    [ObservableProperty] private PowerAction _action = PowerAction.Shutdown;
+    [ObservableProperty] private string _target = "";
+    [ObservableProperty] private string _parameters = "minutes=30";
+    [ObservableProperty] private bool _silent;
+
+    public static TriggerRow From(TriggerConfig t) => new()
+    {
+        Id = t.Id,
+        Enabled = t.Enabled,
+        Type = t.Type,
+        Action = t.Action,
+        Target = t.Target ?? "",
+        Silent = t.Silent,
+        Parameters = string.Join("; ", t.Parameters.Select(kv => $"{kv.Key}={(kv.Value.ValueKind == System.Text.Json.JsonValueKind.String ? kv.Value.GetString() : kv.Value.ToString())}")),
+    };
+
+    public bool TryToConfig(out TriggerConfig config, out string? error)
+    {
+        error = null;
+        var parameters = new Dictionary<string, System.Text.Json.JsonElement>();
+        foreach (var pair in Parameters.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var eq = pair.IndexOf('=');
+            if (eq <= 0) { error = $"'{pair}' should look like name=value."; break; }
+            var key = pair[..eq].Trim();
+            var value = pair[(eq + 1)..].Trim();
+            parameters[key] = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                ? System.Text.Json.JsonSerializer.SerializeToElement(n)
+                : System.Text.Json.JsonSerializer.SerializeToElement(value);
+        }
+        config = new TriggerConfig
+        {
+            Id = Id, Enabled = Enabled, Type = Type, Action = Action, Silent = Silent,
+            Target = string.IsNullOrWhiteSpace(Target) ? null : Target.Trim(),
+            Parameters = parameters,
+        };
+        return error is null;
+    }
+}

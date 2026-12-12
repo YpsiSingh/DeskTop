@@ -28,3 +28,5 @@ CreateEnvironmentBlock
 DestroyEnvironmentBlock
 CreateProcessAsUser
 PROCESS_CREATION_FLAGS
+GetSystemPowerStatus
+GetSystemTimes

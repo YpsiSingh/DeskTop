@@ -64,7 +64,8 @@ public class ConfigValidatorTests
     public void LogoffUser_trigger_without_target_is_invalid_unless_session_scoped()
     {
         var c = Valid();
-        c.Triggers.Add(new TriggerConfig { Type = TriggerType.SystemIdle, Action = PowerAction.LogoffUser });
+        c.Triggers.Add(new TriggerConfig { Type = TriggerType.SystemIdle, Action = PowerAction.LogoffUser,
+            Parameters = new() { ["minutes"] = System.Text.Json.JsonSerializer.SerializeToElement(30) } });
         Assert.Contains(ConfigValidator.Validate(c), e => e.Contains("needs a target"));
 
         c.Triggers[0].Type = TriggerType.WorkstationLocked;
@@ -87,7 +88,8 @@ public class ConfigSerializerTests
     public void Round_trips_with_camelCase_and_string_enums()
     {
         var c = new PowerGuardConfig { OwnerSid = Ids.Owner, LimitBasis = LimitBasis.Active };
-        c.Triggers.Add(new TriggerConfig { Id = "t1", Type = TriggerType.BatteryLow, Action = PowerAction.Hibernate });
+        c.Triggers.Add(new TriggerConfig { Id = "t1", Type = TriggerType.BatteryLow, Action = PowerAction.Hibernate,
+            Parameters = new() { ["percent"] = System.Text.Json.JsonSerializer.SerializeToElement(10) } });
         c.Schedules.Add(new ScheduleConfig { Days = new() { DayOfWeek.Monday } });
 
         var json = ConfigSerializer.Serialize(c);

@@ -14,6 +14,7 @@ using PowerGuard.Service.Helpers;
 using PowerGuard.Core.Usage;
 using PowerGuard.Core.Limits;
 using PowerGuard.Service.Usage;
+using PowerGuard.Core.Triggers;
 using Serilog;
 using Serilog.Events;
 
@@ -109,20 +110,28 @@ public static class Program
         services.AddSingleton<IRequestHandler, PingHandler>();
         services.AddSingleton<IRequestHandler>(sp => new StatusHandler(sp.GetRequiredService<ConfigStore>(),
             sp.GetRequiredService<IAccountResolver>(), sp.GetRequiredService<IClock>(),
-            () => sp.GetRequiredService<ActionCoordinator>().Pending));
+            () => sp.GetRequiredService<ActionCoordinator>().Pending, sp.GetRequiredService<PauseState>()));
         services.AddSingleton<IRequestHandler, SessionsListHandler>();
         services.AddSingleton<IRequestHandler, ActionScheduleHandler>();
         services.AddSingleton<IRequestHandler, ActionCancelHandler>();
+        services.AddSingleton<PauseState>();
+        services.AddSingleton<ISystemProbe, WindowsSystemProbe>();
+        services.AddSingleton(sp => new TriggerEngine(sp.GetRequiredService<ActionCoordinator>(), sp.GetRequiredService<ISessionManager>(),
+            sp.GetRequiredService<IIdleMonitor>(), sp.GetRequiredService<ISystemProbe>(), sp.GetRequiredService<SessionLimitTracker>(),
+            sp.GetRequiredService<PauseState>(), sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<ConfigStore>().Snapshot));
+        services.AddHostedService<TriggerService>();
+        services.AddSingleton<IRequestHandler, PauseHandler>();
         services.AddSingleton<ILimitStateStore, FileLimitStateStore>();
         services.AddSingleton(sp =>
         {
             var config = sp.GetRequiredService<ConfigStore>();
             return new SessionLimitTracker(sp.GetRequiredService<ISessionManager>(), sp.GetRequiredService<IIdleMonitor>(),
                 sp.GetRequiredService<INotifier>(), sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>(),
-                config.Snapshot, sp.GetRequiredService<ILimitStateStore>());
+                config.Snapshot, sp.GetRequiredService<ILimitStateStore>(), pause: sp.GetRequiredService<PauseState>());
         });
         services.AddSingleton(sp => new ScheduleRunner(sp.GetRequiredService<ActionCoordinator>(), sp.GetRequiredService<IAuditLog>(),
-            sp.GetRequiredService<IClock>(), sp.GetRequiredService<ConfigStore>().Snapshot));
+            sp.GetRequiredService<IClock>(), sp.GetRequiredService<ConfigStore>().Snapshot, pause: sp.GetRequiredService<PauseState>()));
         services.AddHostedService<LimitsService>();
         services.AddSingleton<IRequestHandler>(sp =>
         {

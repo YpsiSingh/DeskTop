@@ -65,6 +65,7 @@ public static partial class ConfigValidator
             else if (!triggerIds.Add(t.Id)) errors.Add($"triggers[{i}].id '{t.Id}' is duplicated.");
             if (!Enum.IsDefined(t.Type)) errors.Add($"triggers[{i}].type is unknown.");
             if (!Enum.IsDefined(t.Action)) errors.Add($"triggers[{i}].action is unknown.");
+            errors.AddRange(Triggers.TriggerParameters.Validate(t, i));
             if (t.Action == PowerAction.LogoffUser && string.IsNullOrWhiteSpace(t.Target)
                 && t.Type is not (TriggerType.RemoteDisconnected or TriggerType.WorkstationLocked
                     or TriggerType.SessionDuration or TriggerType.DailyAllowance))

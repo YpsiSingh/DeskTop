@@ -16,8 +16,8 @@ assumptions.
 | 3 | Tray app, pending actions, settings shell, warnings/toasts | **Done** |
 | 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | **Done** |
 | 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | **Done** |
-| 6 | Trigger engine and all triggers | Next |
-| 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | |
+| 6 | Trigger engine and all triggers | **Done** |
+| 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | Next |
 
 ## Layout
 
@@ -106,6 +106,28 @@ pg usage --from 2026-12-01 --to 2026-12-12 --user kid
 pg usage export --format csv --out C:\Reports\usage.csv
 pg usage verify        # "Integrity verified (N rows)" or "Integrity broken at row N"
 ```
+
+Phase 6 adds the trigger engine (`ITrigger` with Start/Stop/Evaluate and a `TriggerFired` event;
+new types plug in through `TriggerFactory.Register`). Triggers are edited on the Triggers tab:
+
+| Trigger | Parameters |
+|---|---|
+| Countdown | `minutes` |
+| Scheduled | `time=HH:mm`, optional `days=Mon,Tue`, `onceOn=yyyy-MM-dd` |
+| SessionDuration / DailyAllowance | `minutes` |
+| SystemIdle | `minutes` (every signed-in session idle, locked or disconnected) |
+| BatteryLow | `percent` (only while on battery) |
+| CpuLow | `percent`, `minutes` (e.g. when a render finishes) |
+| ProcessExit | `process` (e.g. `setup.exe`, `ffmpeg.exe`; must have been seen running) |
+| NetworkDisconnected | `minutes` |
+| NetworkSlow | `kbps`, `minutes` (e.g. when a download finishes) |
+| RemoteDisconnected | `minutes` (logs that RDP session off) |
+| WorkstationLocked | `minutes` (logs that user off) |
+
+All triggers also take `warnSeconds` (default 60) and `debounceMinutes` (default 5). Safety rules: a
+trigger never acts without the visible countdown unless it is marked Silent; only one action can be
+pending (a trigger that fires while another action is pending is skipped and audited); and
+`pg pause --for 2h` (or the tray's Pause menu) suspends triggers, schedules and automatic logoffs.
 
 Signed in as any other user, `pg status` prints "PowerGuard is managed by another user." and the
 attempt shows up in the Application Event Log (source PowerGuard) and in

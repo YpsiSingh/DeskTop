@@ -26,6 +26,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<UserMinutesRow> PerUserLimits { get; } = new();
     public ObservableCollection<UserMinutesRow> DailyAllowances { get; } = new();
     public ObservableCollection<ScheduleRow> Schedules { get; } = new();
+    public ObservableCollection<TriggerRow> Triggers { get; } = new();
+    public IReadOnlyList<TriggerType> TriggerTypes { get; } = Enum.GetValues<TriggerType>().Where(t => t != TriggerType.Manual).ToList();
     public ObservableCollection<string> Errors { get; } = new();
 
     // General
@@ -133,6 +135,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             DailyAllowances.Add(new UserMinutesRow { Account = UserMinutesRow.Display(a.Sid), Minutes = a.Minutes });
         Schedules.Clear();
         foreach (var s in c.Schedules) Schedules.Add(ScheduleRow.From(s));
+        Triggers.Clear();
+        foreach (var t in c.Triggers) Triggers.Add(TriggerRow.From(t));
     }
 
     private bool TryToConfig(out PowerGuardConfig next)
@@ -182,6 +186,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             if (r.TryToConfig(out var sc, out var err)) next.Schedules.Add(sc);
             else Errors.Add($"Schedule at {r.Time}: {err}");
+        }
+        next.Triggers = new();
+        foreach (var r in Triggers)
+        {
+            if (r.TryToConfig(out var tc, out var err)) next.Triggers.Add(tc);
+            else Errors.Add($"Trigger {r.Type}: {err}");
         }
         if (Errors.Count > 0) return false;
 

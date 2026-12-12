@@ -17,9 +17,12 @@ public sealed class ScheduleRunner
     private readonly Func<PowerGuardConfig> _config;
     private readonly TimeZoneInfo _tz;
     private readonly HashSet<string> _queued = new();
+    private readonly Triggers.PauseState? _pause;
 
-    public ScheduleRunner(ActionCoordinator actions, IAuditLog audit, IClock clock, Func<PowerGuardConfig> config, TimeZoneInfo? tz = null)
+    public ScheduleRunner(ActionCoordinator actions, IAuditLog audit, IClock clock, Func<PowerGuardConfig> config, TimeZoneInfo? tz = null,
+        Triggers.PauseState? pause = null)
     {
+        _pause = pause;
         _actions = actions;
         _audit = audit;
         _clock = clock;
@@ -29,6 +32,7 @@ public sealed class ScheduleRunner
 
     public async Task TickAsync(CancellationToken ct = default)
     {
+        if (_pause?.IsPaused == true) return;
         var cfg = _config();
         var now = _clock.UtcNow;
         var lead = TimeSpan.FromMinutes((cfg.WarningMinutes.Count > 0 ? cfg.WarningMinutes.Max() : 0) + 1);

@@ -53,7 +53,46 @@
             <TabItem Header="Triggers">
                 <StackPanel Margin="16,0,0,0">
                     <TextBlock Text="Triggers" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Style="{StaticResource Caption}" Text="Idle, battery, CPU, process, network and remote-session triggers are configured here once the trigger engine lands (Phase 6)."/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap">
+                        Parameters per type: Countdown minutes · Scheduled time=HH:mm; days=Mon,Tue; onceOn=yyyy-MM-dd ·
+                        SessionDuration / DailyAllowance minutes · SystemIdle minutes · BatteryLow percent · CpuLow percent; minutes ·
+                        ProcessExit process=ffmpeg.exe · NetworkDisconnected minutes · NetworkSlow kbps; minutes ·
+                        RemoteDisconnected / WorkstationLocked minutes. Optional on all: warnSeconds (default 60), debounceMinutes (default 5).
+                        Silent skips the warning countdown. Target: PC\user or 'all' for logoff/lock actions.
+                    </TextBlock>
+                    <DataGrid ItemsSource="{Binding Triggers}" AutoGenerateColumns="False" CanUserAddRows="True"
+                              CanUserDeleteRows="True" HeadersVisibility="Column" Margin="0,8,0,0" MinHeight="200">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}" Width="40"/>
+                            <DataGridComboBoxColumn Header="When" SelectedItemBinding="{Binding Type}" Width="150">
+                                <DataGridComboBoxColumn.ElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.TriggerTypes, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.ElementStyle>
+                                <DataGridComboBoxColumn.EditingElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.TriggerTypes, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.EditingElementStyle>
+                            </DataGridComboBoxColumn>
+                            <DataGridTextColumn Header="Parameters" Binding="{Binding Parameters}" Width="*"/>
+                            <DataGridComboBoxColumn Header="Do" SelectedItemBinding="{Binding Action}" Width="110">
+                                <DataGridComboBoxColumn.ElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.ElementStyle>
+                                <DataGridComboBoxColumn.EditingElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.EditingElementStyle>
+                            </DataGridComboBoxColumn>
+                            <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="100"/>
+                            <DataGridCheckBoxColumn Header="Silent" Binding="{Binding Silent}" Width="55"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
                 </StackPanel>
             </TabItem>
 

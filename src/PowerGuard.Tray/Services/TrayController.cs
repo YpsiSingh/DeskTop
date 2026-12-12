@@ -106,6 +106,10 @@ public sealed class TrayController : IDisposable
         }
         menu.Items.Add(pending);
         await AddLimitsMenuAsync(menu);
+        var pause = new ToolStripMenuItem("Pause automatic triggers");
+        foreach (var (label, minutes) in new[] { ("30 minutes", 30), ("1 hour", 60), ("2 hours", 120), ("Resume now", 0) })
+            pause.DropDownItems.Add(label, null, async (_, _) => await CallAsync(Commands.PauseSet, new JsonObject { ["minutes"] = minutes }));
+        menu.Items.Add(pause);
         menu.Items.Add("Usage today", null, async (_, _) => await ShowUsageTodayAsync());
         menu.Items.Add("Settings", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());

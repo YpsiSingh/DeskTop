@@ -34,9 +34,12 @@ public sealed class StatusHandler : IRequestHandler
     private readonly IClock _clock;
     private readonly DateTimeOffset _startedUtc;
     private readonly Func<Actions.PendingAction?> _pending;
+    private readonly Triggers.PauseState? _pause;
 
-    public StatusHandler(ConfigStore config, IAccountResolver accounts, IClock clock, Func<Actions.PendingAction?>? pending = null)
+    public StatusHandler(ConfigStore config, IAccountResolver accounts, IClock clock, Func<Actions.PendingAction?>? pending = null,
+        Triggers.PauseState? pause = null)
     {
+        _pause = pause;
         _pending = pending ?? (() => null);
         _config = config;
         _accounts = accounts;
@@ -59,7 +62,8 @@ public sealed class StatusHandler : IRequestHandler
             ["callerIsElevated"] = context.Caller.IsElevated,
             ["serverTimeUtc"] = _clock.UtcNow,
             ["uptimeSeconds"] = (long)(_clock.UtcNow - _startedUtc).TotalSeconds,
-            ["paused"] = false,
+            ["paused"] = _pause?.IsPaused ?? false,
+            ["pausedUntilUtc"] = _pause?.PausedUntil,
             ["pendingAction"] = IpcJson.ToNode(_pending()),
         });
     }
