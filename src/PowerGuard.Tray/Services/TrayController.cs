@@ -105,10 +105,34 @@ public sealed class TrayController : IDisposable
                 pending.DropDownItems.Add($"Extend +{m} min", null, async (_, _) => await CallAsync(Commands.ActionExtend, new JsonObject { ["minutes"] = m }));
         }
         menu.Items.Add(pending);
+        await AddLimitsMenuAsync(menu);
         menu.Items.Add("Usage today", null, async (_, _) => await ShowUsageTodayAsync());
         menu.Items.Add("Settings", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => WpfApplication.Current.Shutdown());
+    }
+
+    private async Task AddLimitsMenuAsync(ContextMenuStrip menu)
+    {
+        JsonArray? limits = null;
+        try { limits = await _service.CallAsync(Commands.LimitsStatus) as JsonArray; }
+        catch (Exception) { }
+        var running = limits?.OfType<JsonObject>()
+            .Where(l => l["remainingMinutes"] is not null && l["exempt"]?.GetValue<bool>() != true && l["cancelled"]?.GetValue<bool>() != true)
+            .ToList() ?? new();
+        var item = new ToolStripMenuItem("Session limits") { Enabled = running.Count > 0 };
+        foreach (var l in running)
+        {
+            var id = l["sessionId"]!.GetValue<int>();
+            var user = new ToolStripMenuItem($"{l["userName"]}: {l["remainingMinutes"]!.GetValue<double>():0} min left");
+            foreach (var m in new[] { 15, 30, 60 })
+                user.DropDownItems.Add($"Extend +{m} min", null, async (_, _) =>
+                    await CallAsync(Commands.ActionExtend, new JsonObject { ["sessionId"] = id, ["minutes"] = m }));
+            user.DropDownItems.Add("Cancel limit for this session", null, async (_, _) =>
+                await CallAsync(Commands.LimitsCancel, new JsonObject { ["sessionId"] = id }));
+            item.DropDownItems.Add(user);
+        }
+        menu.Items.Add(item);
     }
 
     private ToolStripMenuItem PowerSubmenu(string text, PowerAction action)

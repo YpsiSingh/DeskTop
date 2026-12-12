@@ -12,6 +12,7 @@ using PowerGuard.Service.Security;
 using PowerGuard.Service.Win32;
 using PowerGuard.Service.Helpers;
 using PowerGuard.Core.Usage;
+using PowerGuard.Core.Limits;
 using Serilog;
 using Serilog.Events;
 
@@ -96,7 +97,25 @@ public static class Program
         services.AddSingleton<IRequestHandler, SessionsListHandler>();
         services.AddSingleton<IRequestHandler, ActionScheduleHandler>();
         services.AddSingleton<IRequestHandler, ActionCancelHandler>();
-        services.AddSingleton<IRequestHandler>(sp => new ActionExtendHandler(sp.GetRequiredService<ActionCoordinator>()));
+        services.AddSingleton<ILimitStateStore, FileLimitStateStore>();
+        services.AddSingleton(sp =>
+        {
+            var config = sp.GetRequiredService<ConfigStore>();
+            return new SessionLimitTracker(sp.GetRequiredService<ISessionManager>(), sp.GetRequiredService<IIdleMonitor>(),
+                sp.GetRequiredService<INotifier>(), sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>(),
+                config.Snapshot, sp.GetRequiredService<ILimitStateStore>());
+        });
+        services.AddSingleton(sp => new ScheduleRunner(sp.GetRequiredService<ActionCoordinator>(), sp.GetRequiredService<IAuditLog>(),
+            sp.GetRequiredService<IClock>(), sp.GetRequiredService<ConfigStore>().Snapshot));
+        services.AddHostedService<LimitsService>();
+        services.AddSingleton<IRequestHandler>(sp =>
+        {
+            var limits = sp.GetRequiredService<SessionLimitTracker>();
+            return new ActionExtendHandler(sp.GetRequiredService<ActionCoordinator>(),
+                (id, minutes, sid, _) => Task.FromResult(limits.Extend(id, TimeSpan.FromMinutes(minutes), sid)));
+        });
+        services.AddSingleton<IRequestHandler, LimitsStatusHandler>();
+        services.AddSingleton<IRequestHandler, LimitsCancelHandler>();
         services.AddSingleton<IRequestHandler, EventsSubscribeHandler>();
         services.AddSingleton<IRequestHandler, ConfigGetHandler>();
         services.AddSingleton<IRequestHandler, ConfigSetHandler>();

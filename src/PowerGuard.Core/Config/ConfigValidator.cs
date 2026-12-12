@@ -80,6 +80,8 @@ public static partial class ConfigValidator
                 !DateOnly.TryParseExact(s.OnceOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                 errors.Add($"schedules[{i}].onceOn must be yyyy-MM-dd.");
             if (!Enum.IsDefined(s.Action)) errors.Add($"schedules[{i}].action is unknown.");
+            if (s.Action is PowerAction.LogoffUser or PowerAction.Lock && string.IsNullOrWhiteSpace(s.Target))
+                errors.Add($"schedules[{i}] with action {s.Action} needs a target user.");
         }
 
         if (c.Hotkeys.Enabled && !HotkeyGesture.TryParse(c.Hotkeys.QuickMenu, out _))

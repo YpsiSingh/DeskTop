@@ -28,6 +28,9 @@ public static partial class CliParser
           pg set-owner <DOMAIN\user>             Transfer ownership (elevated prompt)
           pg config get                          Print config.json
           pg config set --file <path>            Validate and apply a config file
+          pg limits                              Session limits and daily allowances now
+          pg limits extend <sessionId> <minutes> Give a session more time
+          pg limits cancel <sessionId>           Stop the limit for that session
           pg usage today
           pg usage --from 2026-12-01 --to 2026-12-12 [--user <name>] [--active-only]
           pg usage export --format csv|pdf --out <path> [--from ..] [--to ..] [--user ..]
@@ -57,6 +60,7 @@ public static partial class CliParser
             "set-owner" => new(Commands.OwnerSet, new JsonObject { ["account"] = opts.Positional(0, "account") }),
             "config" => ParseConfig(opts),
             "usage" => ParseUsage(opts),
+            "limits" => ParseLimits(opts),
             _ => throw new CliUsageException($"Unknown command '{argv[0]}'.\n\n{Usage}"),
         };
         opts.EnsureAllConsumed();
@@ -111,6 +115,30 @@ public static partial class CliParser
             _ => throw new CliUsageException("Use 'pg config get' or 'pg config set --file <path>'."),
         };
     }
+
+    private static ParsedCommand ParseLimits(Options o)
+    {
+        switch (o.PeekPositional())
+        {
+            case null:
+                return new(Commands.LimitsStatus, null);
+            case "extend":
+            {
+                o.Positional(0, "extend");
+                var id = Int(o.Positional(0, "sessionId"), "sessionId");
+                var minutes = Int(o.Positional(0, "minutes"), "minutes");
+                return new(Commands.ActionExtend, new JsonObject { ["sessionId"] = id, ["minutes"] = minutes });
+            }
+            case "cancel":
+                o.Positional(0, "cancel");
+                return new(Commands.LimitsCancel, new JsonObject { ["sessionId"] = Int(o.Positional(0, "sessionId"), "sessionId") });
+            default:
+                throw new CliUsageException("Use 'pg limits', 'pg limits extend <sessionId> <minutes>' or 'pg limits cancel <sessionId>'.");
+        }
+    }
+
+    private static int Int(string s, string name) =>
+        int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : throw new CliUsageException($"{name} must be a number.");
 
     private static ParsedCommand ParseUsage(Options o)
     {

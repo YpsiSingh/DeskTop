@@ -34,6 +34,8 @@ public static class Commands
     public const string UsageExport = "usage.export";
     public const string UsageVerify = "usage.verify";
     public const string AuditList = "audit.list";
+    public const string LimitsStatus = "limits.status";
+    public const string LimitsCancel = "limits.cancel";
 }
 
 public static class IpcErrorCodes

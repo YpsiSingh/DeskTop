@@ -14,8 +14,8 @@ assumptions.
 | 1 | Solution skeleton, Core models, config + validation + ACLs, service with named-pipe IPC and owner auth | **Done** |
 | 2 | Session enumeration, logoff (single/all), shutdown/restart with countdown and cancel, CLI | **Done** |
 | 3 | Tray app, pending actions, settings shell, warnings/toasts | **Done** |
-| 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | Next |
-| 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | |
+| 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | **Done** |
+| 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | Next |
 | 6 | Trigger engine and all triggers | |
 | 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | |
 
@@ -73,6 +73,17 @@ Phase 3 adds:
   locks with `LockWorkStation`, and (only if enabled) samples the foreground app. If it isn't running,
   warnings fall back to `WTSSendMessage`.
 - `SERVICE_CONTROL_SESSIONCHANGE` and power events are now handled by the service host.
+
+Phase 4 adds:
+- Session limits: default 60 min (off until enabled in Settings), per-user overrides, `limitBasis`
+  LoggedIn or Active (Active = unlocked with input within the idle threshold). Warnings at T-10/5/1.
+- Daily allowances per user across all sessions, split at local midnight and saved to
+  `limits-state.json` so a reboot doesn't reset them. Sleep and service downtime are never counted.
+- The owner can be exempted. Extend (+15/+30/+60) or cancel a session's limit from the tray's
+  Session limits menu or with `pg limits extend <session> <minutes>` / `pg limits cancel <session>`.
+- Clock-time schedules (e.g. log everyone off at 22:30 on school nights) on the Schedule tab. They are
+  DST-safe: a time in the spring-forward gap runs at the first valid minute; a repeated fall-back time
+  runs once.
 
 Signed in as any other user, `pg status` prints "PowerGuard is managed by another user." and the
 attempt shows up in the Application Event Log (source PowerGuard) and in

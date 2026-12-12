@@ -124,6 +124,25 @@ internal static class PgMain
             return ExitOk;
         }
 
+        if (cmd.Command == Commands.LimitsStatus && response.Result is JsonArray limits)
+        {
+            if (limits.Count == 0) Console.WriteLine("No signed-in sessions.");
+            foreach (var l in limits.OfType<JsonObject>())
+            {
+                var remaining = l["remainingMinutes"] is null ? "no limit" : $"{l["remainingMinutes"]} min left ({l["reason"]})";
+                if (l["exempt"]?.GetValue<bool>() == true) remaining = "exempt (owner)";
+                if (l["cancelled"]?.GetValue<bool>() == true) remaining = "limit cancelled";
+                Console.WriteLine($"  session {l["sessionId"],-4} {l["userName"],-20} used {l["usedMinutes"]} min ({l["basis"]}), {remaining}");
+            }
+            return ExitOk;
+        }
+
+        if (cmd.Command == Commands.ActionExtend && response.Result?["newDeadlineUtc"] is { } deadline)
+        {
+            Console.WriteLine($"New sign-out time: {deadline.GetValue<DateTimeOffset>().ToLocalTime():HH:mm}");
+            return ExitOk;
+        }
+
         if (cmd.Command == Commands.ActionCancel)
         {
             Console.WriteLine($"Cancelled {response.Result?["cancelled"]?["action"]}.");

@@ -72,7 +72,33 @@
                                 <CheckBox Content="Never sign me (the owner) out automatically" IsChecked="{Binding ExcludeOwnerFromAutoLogoff}" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock Style="{StaticResource Caption}" Text="Per-user limits and daily allowances arrive in Phase 4."/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Per-user session limits" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Overrides the default for that account. Untick Enabled to exempt the account."/>
+                                <DataGrid ItemsSource="{Binding PerUserLimits}" AutoGenerateColumns="False" CanUserAddRows="True"
+                                          CanUserDeleteRows="True" HeadersVisibility="Column" Margin="0,8,0,0" MinHeight="90">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Account (PC\user)" Binding="{Binding Account}" Width="*"/>
+                                        <DataGridTextColumn Header="Minutes" Binding="{Binding Minutes}" Width="90"/>
+                                        <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled}" Width="80"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Daily allowances" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Total time per day across all sessions, counted the same way as the limit above. The user is signed out when it is used up."/>
+                                <DataGrid ItemsSource="{Binding DailyAllowances}" AutoGenerateColumns="False" CanUserAddRows="True"
+                                          CanUserDeleteRows="True" HeadersVisibility="Column" Margin="0,8,0,0" MinHeight="90">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Account (PC\user)" Binding="{Binding Account}" Width="*"/>
+                                        <DataGridTextColumn Header="Minutes per day" Binding="{Binding Minutes}" Width="130"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -80,7 +106,30 @@
             <TabItem Header="Schedule">
                 <StackPanel Margin="16,0,0,0">
                     <TextBlock Text="Schedule" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Style="{StaticResource Caption}" Text="Clock-time logoff and recurring shutdowns arrive in Phase 4."/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                               Text="Run an action at a clock time. Days: Mon,Tue,... (empty = every day). Once on: yyyy-MM-dd for a one-off. Target: a user (PC\user) for LogoffUser/Lock, or 'all'. Users get the usual warnings first."/>
+                    <DataGrid ItemsSource="{Binding Schedules}" AutoGenerateColumns="False" CanUserAddRows="True"
+                              CanUserDeleteRows="True" HeadersVisibility="Column" Margin="0,8,0,0" MinHeight="160">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}" Width="40"/>
+                            <DataGridComboBoxColumn Header="Action" SelectedItemBinding="{Binding Action}" Width="110">
+                                <DataGridComboBoxColumn.ElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.ElementStyle>
+                                <DataGridComboBoxColumn.EditingElementStyle>
+                                    <Style TargetType="ComboBox">
+                                        <Setter Property="ItemsSource" Value="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </Style>
+                                </DataGridComboBoxColumn.EditingElementStyle>
+                            </DataGridComboBoxColumn>
+                            <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="70"/>
+                            <DataGridTextColumn Header="Days" Binding="{Binding Days}" Width="*"/>
+                            <DataGridTextColumn Header="Once on" Binding="{Binding OnceOn}" Width="100"/>
+                            <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="120"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
                 </StackPanel>
             </TabItem>
 

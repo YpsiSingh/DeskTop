@@ -22,6 +22,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(ServiceConnection service) => _service = service;
 
     public IReadOnlyList<LimitBasis> LimitBases { get; } = Enum.GetValues<LimitBasis>();
+    public IReadOnlyList<PowerAction> Actions { get; } = Enum.GetValues<PowerAction>();
+    public ObservableCollection<UserMinutesRow> PerUserLimits { get; } = new();
+    public ObservableCollection<UserMinutesRow> DailyAllowances { get; } = new();
+    public ObservableCollection<ScheduleRow> Schedules { get; } = new();
     public ObservableCollection<string> Errors { get; } = new();
 
     // General
@@ -120,6 +124,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         IdleThresholdMinutes = c.UsageLogging.IdleThresholdMinutes;
         TrackForegroundApps = c.UsageLogging.TrackForegroundApps;
         RetentionDays = c.UsageLogging.RetentionDays;
+
+        PerUserLimits.Clear();
+        foreach (var p in c.PerUserLimits)
+            PerUserLimits.Add(new UserMinutesRow { Account = UserMinutesRow.Display(p.Sid), Minutes = p.Minutes, Enabled = p.Enabled });
+        DailyAllowances.Clear();
+        foreach (var a in c.DailyAllowances)
+            DailyAllowances.Add(new UserMinutesRow { Account = UserMinutesRow.Display(a.Sid), Minutes = a.Minutes });
+        Schedules.Clear();
+        foreach (var s in c.Schedules) Schedules.Add(ScheduleRow.From(s));
     }
 
     private bool TryToConfig(out PowerGuardConfig next)
@@ -149,6 +162,28 @@ public sealed partial class SettingsViewModel : ObservableObject
         next.UsageLogging.IdleThresholdMinutes = IdleThresholdMinutes;
         next.UsageLogging.TrackForegroundApps = TrackForegroundApps;
         next.UsageLogging.RetentionDays = RetentionDays;
+
+        next.PerUserLimits = new();
+        foreach (var r in PerUserLimits.Where(r => !string.IsNullOrWhiteSpace(r.Account)))
+        {
+            var sid = r.ResolveSid();
+            if (sid is null) Errors.Add($"Per-user limit: '{r.Account}' is not a known account.");
+            else next.PerUserLimits.Add(new PerUserLimit { Sid = sid, Minutes = r.Minutes, Enabled = r.Enabled });
+        }
+        next.DailyAllowances = new();
+        foreach (var r in DailyAllowances.Where(r => !string.IsNullOrWhiteSpace(r.Account)))
+        {
+            var sid = r.ResolveSid();
+            if (sid is null) Errors.Add($"Daily allowance: '{r.Account}' is not a known account.");
+            else next.DailyAllowances.Add(new DailyAllowance { Sid = sid, Minutes = r.Minutes });
+        }
+        next.Schedules = new();
+        foreach (var r in Schedules)
+        {
+            if (r.TryToConfig(out var sc, out var err)) next.Schedules.Add(sc);
+            else Errors.Add($"Schedule at {r.Time}: {err}");
+        }
+        if (Errors.Count > 0) return false;
 
         // Same rules as the service, so most mistakes show before a round trip.
         foreach (var e in ConfigValidator.Validate(next)) Errors.Add(e);

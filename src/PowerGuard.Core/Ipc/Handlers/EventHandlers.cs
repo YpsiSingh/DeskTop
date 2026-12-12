@@ -19,11 +19,11 @@ public sealed class EventsSubscribeHandler : IRequestHandler
 public sealed class ActionExtendHandler : IRequestHandler
 {
     private readonly ActionCoordinator _actions;
-    private readonly Func<int?, int, CancellationToken, Task<DateTimeOffset?>>? _sessionLimitExtend;
+    private readonly Func<int, int, string?, CancellationToken, Task<DateTimeOffset?>>? _sessionLimitExtend;
 
     /// <param name="sessionLimitExtend">Phase 4 hook: extends a session limit when args.sessionId is given.</param>
     public ActionExtendHandler(ActionCoordinator actions,
-        Func<int?, int, CancellationToken, Task<DateTimeOffset?>>? sessionLimitExtend = null)
+        Func<int, int, string?, CancellationToken, Task<DateTimeOffset?>>? sessionLimitExtend = null)
     {
         _actions = actions;
         _sessionLimitExtend = sessionLimitExtend;
@@ -41,7 +41,7 @@ public sealed class ActionExtendHandler : IRequestHandler
         if (sessionId is not null)
         {
             var deadline = _sessionLimitExtend is null ? null
-                : await _sessionLimitExtend(sessionId, minutes, ct).ConfigureAwait(false);
+                : await _sessionLimitExtend(sessionId.Value, minutes, context.Caller.VerifiedSid, ct).ConfigureAwait(false);
             return deadline is null
                 ? throw new IpcCommandException(IpcErrorCodes.NotFound, $"Session {sessionId} has no running limit.")
                 : new JsonObject { ["newDeadlineUtc"] = deadline };
