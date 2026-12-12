@@ -1,0 +1,5 @@
+GetNamedPipeClientProcessId
+OpenProcess
+OpenProcessToken
+GetTokenInformation
+TOKEN_ELEVATION

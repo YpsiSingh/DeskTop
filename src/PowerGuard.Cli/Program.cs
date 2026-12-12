@@ -1,0 +1,112 @@
+using System.Diagnostics;
+using System.Security.Principal;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using PowerGuard.Cli;
+using PowerGuard.Core.Ipc;
+
+return await PgMain.RunAsync(args);
+
+internal static class PgMain
+{
+    private const int ExitOk = 0, ExitError = 1, ExitUsage = 2, ExitDenied = 3, ExitUnavailable = 4;
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        ParsedCommand cmd;
+        try
+        {
+            cmd = CliParser.Parse(args, Process.GetCurrentProcess().SessionId);
+        }
+        catch (CliUsageException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return ExitUsage;
+        }
+
+        JsonObject? cmdArgs = cmd.Args;
+        if (cmd.ConfigFile is not null)
+        {
+            try
+            {
+                cmdArgs = new JsonObject { ["config"] = JsonNode.Parse(await File.ReadAllTextAsync(cmd.ConfigFile)) };
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Could not read {cmd.ConfigFile}: {ex.Message}");
+                return ExitError;
+            }
+        }
+
+        try
+        {
+            await using var client = await PowerGuardClient.ConnectAsync(TimeSpan.FromSeconds(3));
+
+            // Client-side gate: refuse to drive the service for anyone but the owner.
+            if (cmd.Command != Commands.Ping)
+            {
+                var status = await client.SendAsync(Commands.Status);
+                var me = WindowsIdentity.GetCurrent().User?.Value;
+                if (!status.Ok || !string.Equals(status.Result?["ownerSid"]?.GetValue<string>(), me, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.Error.WriteLine(RequestDispatcher.NotOwnerMessage);
+                    return ExitDenied;
+                }
+                if (cmd.Command == Commands.Status) return Print(status, cmd);
+            }
+
+            var response = await client.SendAsync(cmd.Command, cmdArgs);
+            return await HandleResponseAsync(response, cmd);
+        }
+        catch (PowerGuardAccessDeniedException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return ExitDenied;
+        }
+        catch (PowerGuardUnavailableException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return ExitUnavailable;
+        }
+    }
+
+    private static async Task<int> HandleResponseAsync(IpcResponse response, ParsedCommand cmd)
+    {
+        if (response.Ok && cmd.OutputPath is not null && response.Result?["contentBase64"] is { } content)
+        {
+            await File.WriteAllBytesAsync(cmd.OutputPath, Convert.FromBase64String(content.GetValue<string>()));
+            Console.WriteLine($"Saved {cmd.OutputPath}");
+            return ExitOk;
+        }
+        return Print(response, cmd);
+    }
+
+    private static int Print(IpcResponse response, ParsedCommand cmd)
+    {
+        if (!response.Ok)
+        {
+            Console.Error.WriteLine($"{response.Error?.Code}: {response.Error?.Message}");
+            foreach (var d in response.Error?.Details ?? new()) Console.Error.WriteLine($"  - {d}");
+            return response.Error?.Code switch
+            {
+                IpcErrorCodes.Unauthorized => ExitDenied,
+                IpcErrorCodes.ElevationRequired => ExitDenied,
+                _ => ExitError,
+            };
+        }
+
+        if (cmd.Command == Commands.Status && response.Result is JsonObject s)
+        {
+            Console.WriteLine($"PowerGuard {s["version"]}");
+            Console.WriteLine($"  Owner:          {s["ownerName"] ?? s["ownerSid"]}");
+            Console.WriteLine($"  Up for:         {TimeSpan.FromSeconds(s["uptimeSeconds"]?.GetValue<long>() ?? 0):d\\.hh\\:mm\\:ss}");
+            Console.WriteLine($"  Paused:         {s["paused"]}");
+            Console.WriteLine($"  Pending action: {(s["pendingAction"] is null ? "none" : s["pendingAction"]!.ToJsonString())}");
+            return ExitOk;
+        }
+
+        if (response.Result is not null)
+            Console.WriteLine(response.Result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        return ExitOk;
+    }
+}

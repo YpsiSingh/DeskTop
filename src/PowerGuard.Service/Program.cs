@@ -1,0 +1,139 @@
+using Microsoft.Win32;
+using PowerGuard.Core.Abstractions;
+using PowerGuard.Core.Config;
+using PowerGuard.Core.Ipc;
+using PowerGuard.Core.Ipc.Handlers;
+using PowerGuard.Core.Models;
+using PowerGuard.Core.Security;
+using PowerGuard.Service.Hosting;
+using PowerGuard.Service.Ipc;
+using PowerGuard.Service.Security;
+using Serilog;
+using Serilog.Events;
+
+namespace PowerGuard.Service;
+
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "--reset-owner")
+            return ResetOwner(args[1]);
+
+        var paths = new ServicePaths();
+        Directory.CreateDirectory(paths.LogsDir);
+
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .Enrich.FromLogContext()
+            .WriteTo.File(Path.Combine(paths.LogsDir, "powerguard-.log"),
+                rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}{Exception}")
+            .WriteTo.EventLog("PowerGuard", manageEventSource: false, restrictedToMinimumLevel: LogEventLevel.Information)
+            .CreateLogger();
+
+        try
+        {
+            var builder = Host.CreateApplicationBuilder(args);
+            builder.Services.AddWindowsService(o => o.ServiceName = "PowerGuard");
+            builder.Services.AddSerilog();
+            ConfigureServices(builder.Services, paths);
+            builder.Build().Run();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "PowerGuard service terminated unexpectedly");
+            return 1;
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+        }
+    }
+
+    internal static void ConfigureServices(IServiceCollection services, ServicePaths paths)
+    {
+        services.AddSingleton(paths);
+        services.AddSingleton<IClock>(SystemClock.Instance);
+        services.AddSingleton<IFileAclManager, WindowsFileAclManager>();
+        services.AddSingleton<IAccountResolver, WindowsAccountResolver>();
+        services.AddSingleton<IAuditLog>(_ => new InMemoryAuditLog(500, SerilogAuditSink.Write));
+        services.AddSingleton(sp => CreateConfigStore(paths, sp.GetRequiredService<IFileAclManager>()));
+
+        services.AddSingleton<IRequestHandler, PingHandler>();
+        services.AddSingleton<IRequestHandler, StatusHandler>();
+        services.AddSingleton<IRequestHandler, ConfigGetHandler>();
+        services.AddSingleton<IRequestHandler, ConfigSetHandler>();
+        services.AddSingleton<IRequestHandler, OwnerSetHandler>();
+        services.AddSingleton(sp =>
+        {
+            var config = sp.GetRequiredService<ConfigStore>();
+            return new RequestDispatcher(sp.GetServices<IRequestHandler>(), () => config.OwnerSid,
+                sp.GetRequiredService<IAuditLog>(), sp.GetRequiredService<IClock>());
+        });
+
+        services.AddHostedService<PipeServer>();
+    }
+
+    private static ConfigStore CreateConfigStore(ServicePaths paths, IFileAclManager acl)
+    {
+        var installOwner = OwnerBootstrap.ReadInstallOwnerSid();
+        var (config, warning) = ConfigStore.LoadOrCreate(paths.ConfigFile, installOwner);
+        if (warning is not null) Log.Warning("{Warning}", warning);
+
+        // Administrator recovery: --reset-owner left a pending owner in HKLM.
+        var pending = OwnerBootstrap.TakePendingResetOwner();
+        if (pending is not null)
+        {
+            Log.Warning("Ownership reset by administrator from {Old} to {New}", config.OwnerSid, pending);
+            config.OwnerSid = pending;
+        }
+
+        if (!ConfigValidator.IsValidSid(config.OwnerSid))
+            Log.Error("No owner is configured. Only SYSTEM can use PowerGuard until the installer sets {Key}\\{Value}.",
+                OwnerBootstrap.RegistryKey, OwnerBootstrap.ValueName);
+        else
+            acl.SecureDirectory(paths.Root, config.OwnerSid);
+
+        var store = new ConfigStore(paths.ConfigFile, acl, config);
+        if (ConfigValidator.IsValidSid(config.OwnerSid)) store.Persist();
+
+        // Re-secure the data folder whenever ownership moves.
+        string lastOwner = config.OwnerSid;
+        store.Changed += cfg =>
+        {
+            if (string.Equals(cfg.OwnerSid, lastOwner, StringComparison.OrdinalIgnoreCase)) return;
+            lastOwner = cfg.OwnerSid;
+            acl.SecureDirectory(paths.Root, cfg.OwnerSid);
+        };
+        return store;
+    }
+
+    /// <summary>
+    /// Elevated administrator recovery when the owner account is lost. Records the new owner in
+    /// HKLM; the service applies it (as SYSTEM) on next start.
+    /// </summary>
+    private static int ResetOwner(string account)
+    {
+        var resolver = new WindowsAccountResolver();
+        if (!resolver.TryResolveUser(account, out var sid, out var name))
+        {
+            Console.Error.WriteLine($"'{account}' is not a known user account.");
+            return 2;
+        }
+        try
+        {
+            OwnerBootstrap.SetPendingResetOwner(sid);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("Run this from an elevated (Administrator) prompt.");
+            return 5;
+        }
+        Console.WriteLine($"New owner {name} ({sid}) will be applied when the PowerGuard service next starts.");
+        Console.WriteLine("Restart it with: sc stop PowerGuard && sc start PowerGuard");
+        return 0;
+    }
+}
