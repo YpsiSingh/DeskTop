@@ -105,4 +105,21 @@ public sealed class UsageLoggingConfig
     public int IdleThresholdMinutes { get; set; } = 5;
     public bool TrackForegroundApps { get; set; } = false;
     public int RetentionDays { get; set; } = 365;
+    public ScheduledReportsConfig Reports { get; set; } = new();
+}
+
+/// <summary>
+/// Reports saved automatically to %ProgramData%\PowerGuard\Reports (readable by SYSTEM and the owner only).
+/// Email delivery is out of scope.
+/// </summary>
+public sealed class ScheduledReportsConfig
+{
+    /// <summary>Save yesterday's report shortly after midnight.</summary>
+    public bool Daily { get; set; } = false;
+    /// <summary>Save last week's (Monday–Sunday) report on Monday.</summary>
+    public bool Weekly { get; set; } = false;
+    /// <summary>"pdf" or "csv".</summary>
+    public string Format { get; set; } = "pdf";
+    /// <summary>Reports older than this are deleted.</summary>
+    public int KeepDays { get; set; } = 90;
 }

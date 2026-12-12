@@ -4,8 +4,58 @@ A Windows utility that shuts down, restarts or logs off the computer on demand o
 logs users off after a session limit (default 60 minutes), and keeps a tamper-evident record of
 when the machine and each account is used. Exactly one Windows user, the owner, controls it.
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the component diagram, IPC contract, security model and
-assumptions.
+See [docs/DESIGN.md](docs/DESIGN.md) for the IPC contract, security model and assumptions.
+
+```mermaid
+flowchart LR
+    subgraph User["Owner's interactive session (unprivileged)"]
+        Tray["PowerGuard.Tray<br/>WPF tray app<br/>(MVVM, CommunityToolkit.Mvvm)"]
+        Cli["PowerGuard.Cli<br/>pg.exe"]
+    end
+
+    subgraph Other["Any user session (incl. non-owners)"]
+        Helper["Session helper<br/>(PowerGuard.Tray.exe --session-helper)<br/>GetLastInputInfo, toasts,<br/>foreground-app sampling"]
+    end
+
+    subgraph Svc["PowerGuard.Service (Windows Service, LocalSystem)"]
+        Pipe["PipeServer<br/>\\\\.\\pipe\\PowerGuard<br/>DACL: owner + SYSTEM"]
+        Auth["ClientIdentityResolver<br/>+ OwnerAuthorizer"]
+        Disp["RequestDispatcher<br/>(command handlers)"]
+        Cfg["ConfigStore<br/>config.json"]
+        Trig["TriggerEngine<br/>(ITrigger plug-ins)"]
+        Sess["SessionLimitTracker"]
+        Act["ActionCoordinator<br/>(one pending system action)"]
+        Usage["UsageRecorder<br/>+ heartbeat"]
+        Audit["AuditLog"]
+        Rep["ReportService<br/>(daily / weekly)"]
+        W32["Win32 adapters<br/>ISessionManager · IPowerManager<br/>IIdleMonitor · IFileAclManager"]
+    end
+
+    subgraph Data["%ProgramData%\\PowerGuard (ACL: SYSTEM + owner)"]
+        CfgFile[("config.json")]
+        Db[("usage.db<br/>SQLite WAL<br/>hash-chained RawEvents")]
+        Logs[("logs\\*.log")]
+        Reports[("Reports\\*.pdf / *.csv")]
+    end
+
+    EventLog[("Windows Event Log<br/>source: PowerGuard")]
+    SCM["Service Control Manager<br/>SESSIONCHANGE / POWEREVENT"]
+
+    Tray -- "JSON over named pipe" --> Pipe
+    Cli -- "JSON over named pipe" --> Pipe
+    Pipe --> Auth --> Disp
+    Disp --> Cfg & Act & Usage & Sess & Audit
+    Trig --> Act
+    Sess --> Act
+    Act --> W32
+    SCM --> Usage & Sess & Trig
+    Helper -- "inherited anonymous pipe<br/>(launched via CreateProcessAsUser)" --> Usage
+    W32 -. "CreateProcessAsUser(WTSQueryUserToken)" .-> Helper
+    Cfg --> CfgFile
+    Usage --> Db
+    Audit --> Logs & EventLog & Db
+    Rep --> Reports
+```
 
 ## Status
 
@@ -17,7 +67,7 @@ assumptions.
 | 4 | Session-time logoff, daily allowance, scheduled logoff, extend/cancel | **Done** |
 | 5 | Usage logging: events, SQLite, heartbeat, session reconstruction, `pg usage` | **Done** |
 | 6 | Trigger engine and all triggers | **Done** |
-| 7 | Usage and Audit UI, exports, hotkeys, WiX installer, full tests | Next |
+| 7 | Usage and Audit UI, CSV/PDF exports, scheduled reports, hotkey, password re-prompt, WiX installer, build/sign script | **Done** |
 
 ## Layout
 
@@ -27,7 +77,9 @@ src/PowerGuard.Service   Windows  Windows Service: pipe server, token checks, AC
 src/PowerGuard.Cli       Windows  pg.exe
 src/PowerGuard.Tray      Windows  WPF tray app; also the per-session helper (--session-helper)
 tests/PowerGuard.Tests            xUnit + Moq
-scripts/Install-Dev.ps1           developer install (elevated)
+installer/                        WiX v4 MSI (Package.wxs)
+scripts/build.ps1                 build, test, publish, sign (signtool), MSI
+scripts/Install-Dev.ps1           developer install without an MSI (elevated)
 ```
 
 ## Build and test
@@ -41,7 +93,22 @@ On Windows all tests run. On Linux/macOS everything builds with `EnableWindowsTa
 tray needs an SDK that ships the WindowsDesktop targets, i.e. Microsoft's own build), and the tests
 that need real pipes, tokens and ACLs are skipped.
 
-## Try Phase 1
+## Install
+
+```powershell
+./scripts/build.ps1 -CertThumbprint <code-signing cert thumbprint>   # or -PfxPath/-PfxPassword; omit to build unsigned
+msiexec /i artifacts\msi\PowerGuard.msi                              # owner = the user running setup
+msiexec /i artifacts\msi\PowerGuard.msi OWNERSID=S-1-5-21-… /qn      # silent, someone else as owner
+msiexec /x artifacts\msi\PowerGuard.msi KEEPLOGS=1                   # uninstall but keep %ProgramData%\PowerGuard
+```
+
+The MSI installs the service (LocalSystem, delayed auto-start, restart on failure, locked-down service
+DACL), registers the `PowerGuard` Event Log source, records the owner SID in HKLM, puts `pg` on PATH, and
+starts the tray at sign-in for the owner only. Uninstall removes the service, the event source
+registration, the Run entry and, unless `KEEPLOGS=1`, `%ProgramData%\PowerGuard`. The MSI is built on
+Windows only (CI uploads it as an artifact); signing needs the Windows SDK's `signtool`.
+
+## Try it
 
 From an elevated PowerShell prompt in the repository root:
 
@@ -136,3 +203,21 @@ attempt shows up in the Application Event Log (source PowerGuard) and in
 To change ownership: `pg set-owner PC\newowner` from the owner's elevated prompt. If the owner
 account is lost, an administrator runs `PowerGuard.Service.exe --reset-owner PC\newowner` and
 restarts the service.
+
+Phase 7 adds:
+- **Usage tab**: date range (with This week / This month / Last 90 days), user filter, "active time only";
+  cards for today, this week, this month, average and longest session; a calendar heatmap; a
+  day-by-day timeline (active / idle / locked / disconnected, hover for times, zoom slider or Ctrl+wheel);
+  Export CSV and Export PDF (the tray writes the file with your own rights).
+- **Audit Log tab**: last 500 audit events (read from the hash-chained log, so they survive restarts),
+  filters by category, severity and text, CSV export, and hash-chain integrity status with "Verify now".
+  CLI: `pg audit --severity warning --max 50`.
+- **PDF reports** (no third-party library): totals, a daily table with stacked active/idle/locked bars,
+  machine powered-on time, estimated-end markers.
+- **Scheduled reports**: daily and/or weekly, PDF or CSV, saved to `%ProgramData%\PowerGuard\Reports`
+  and pruned after `keepDays` (Notifications tab, or `usageLogging.reports` in config).
+- **Global hotkey** (default Ctrl+Alt+Shift+S, configurable on the General tab) opens the tray menu at
+  the mouse pointer.
+- **Password re-prompt** (General tab, "Ask for my Windows password…"): "Log off ALL" and ownership
+  transfer then need your Windows password, checked by the service with `LogonUser`.
+- The service re-applies its own DACL at start-up and after an ownership change.

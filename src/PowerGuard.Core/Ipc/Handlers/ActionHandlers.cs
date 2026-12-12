@@ -1,3 +1,4 @@
+using PowerGuard.Core.Security;
 using System.Text.Json.Nodes;
 using PowerGuard.Core.Abstractions;
 using PowerGuard.Core.Actions;
@@ -19,7 +20,14 @@ public sealed class SessionsListHandler : IRequestHandler
 public sealed class ActionScheduleHandler : IRequestHandler
 {
     private readonly ActionCoordinator _actions;
-    public ActionScheduleHandler(ActionCoordinator actions) => _actions = actions;
+    private readonly CredentialGate? _gate;
+
+    public ActionScheduleHandler(ActionCoordinator actions, CredentialGate? gate = null)
+    {
+        _actions = actions;
+        _gate = gate;
+    }
+
     public string Command => Commands.ActionSchedule;
 
     public async Task<JsonNode?> HandleAsync(RequestContext context, CancellationToken ct)
@@ -46,6 +54,9 @@ public sealed class ActionScheduleHandler : IRequestHandler
             // "pg lock" with no target locks the caller's own sessions.
             target = new ActionTarget(UserSid: context.Caller.VerifiedSid);
         }
+
+        if (action == PowerAction.LogoffAll || (action == PowerAction.LogoffUser && target?.All == true))
+            _gate?.Demand(context, "log off all users");
 
         try
         {

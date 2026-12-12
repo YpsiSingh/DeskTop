@@ -19,7 +19,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ServiceConnection _service;
     private PowerGuardConfig _config = new();
 
-    public SettingsViewModel(ServiceConnection service) => _service = service;
+    public SettingsViewModel(ServiceConnection service)
+    {
+        _service = service;
+        Usage = new UsageViewModel(service);
+        Audit = new AuditViewModel(service);
+    }
+
+    public UsageViewModel Usage { get; }
+    public AuditViewModel Audit { get; }
 
     public IReadOnlyList<LimitBasis> LimitBases { get; } = Enum.GetValues<LimitBasis>();
     public IReadOnlyList<PowerAction> Actions { get; } = Enum.GetValues<PowerAction>();
@@ -49,6 +57,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _idleThresholdMinutes;
     [ObservableProperty] private bool _trackForegroundApps;
     [ObservableProperty] private int _retentionDays;
+    [ObservableProperty] private bool _reportsDaily;
+    [ObservableProperty] private bool _reportsWeekly;
+    [ObservableProperty] private string _reportsFormat = "pdf";
+    public IReadOnlyList<string> ReportFormats { get; } = new[] { "pdf", "csv" };
 
     // About
     [ObservableProperty] private string _version = "";
@@ -126,6 +138,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         IdleThresholdMinutes = c.UsageLogging.IdleThresholdMinutes;
         TrackForegroundApps = c.UsageLogging.TrackForegroundApps;
         RetentionDays = c.UsageLogging.RetentionDays;
+        ReportsDaily = c.UsageLogging.Reports.Daily;
+        ReportsWeekly = c.UsageLogging.Reports.Weekly;
+        ReportsFormat = c.UsageLogging.Reports.Format;
 
         PerUserLimits.Clear();
         foreach (var p in c.PerUserLimits)
@@ -166,6 +181,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         next.UsageLogging.IdleThresholdMinutes = IdleThresholdMinutes;
         next.UsageLogging.TrackForegroundApps = TrackForegroundApps;
         next.UsageLogging.RetentionDays = RetentionDays;
+        next.UsageLogging.Reports.Daily = ReportsDaily;
+        next.UsageLogging.Reports.Weekly = ReportsWeekly;
+        next.UsageLogging.Reports.Format = ReportsFormat;
 
         next.PerUserLimits = new();
         foreach (var r in PerUserLimits.Where(r => !string.IsNullOrWhiteSpace(r.Account)))

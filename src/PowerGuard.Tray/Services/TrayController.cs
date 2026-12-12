@@ -23,6 +23,7 @@ public sealed class TrayController : IDisposable
     private readonly ServiceConnection _service;
     private readonly NotifyIcon _icon;
     private readonly CountdownBanner _banner;
+    private readonly HotkeyManager _hotkey = new();
     private SettingsWindow? _settings;
 
     public TrayController(ServiceConnection service)
@@ -46,7 +47,43 @@ public sealed class TrayController : IDisposable
         });
         _service.ConnectionChanged += ok => WpfApplication.Current.Dispatcher.Invoke(() =>
             _icon.Icon = ok ? SystemIcons.Shield : SystemIcons.Warning);
+        _service.EventReceived += evt =>
+        {
+            if (evt.Event == EventNames.ConfigChanged)
+                WpfApplication.Current.Dispatcher.InvokeAsync(async () => await ApplyHotkeyAsync());
+        };
+        _hotkey.Pressed += ShowMenuAtCursor;
         _service.StartEvents();
+        _ = ApplyHotkeyAsync();
+    }
+
+    /// <summary>Registers the quick-menu hotkey from config (default Ctrl+Alt+Shift+S).</summary>
+    private async Task ApplyHotkeyAsync()
+    {
+        try
+        {
+            var json = await _service.CallAsync(Commands.ConfigGet);
+            var cfg = ConfigSerializer.Deserialize(json!.ToJsonString()).Hotkeys;
+            if (!cfg.Enabled)
+            {
+                _hotkey.Unregister();
+                return;
+            }
+            if (_hotkey.Current == cfg.QuickMenu) return;
+            if (!_hotkey.Register(cfg.QuickMenu))
+                _icon.ShowBalloonTip(5000, "PowerGuard", $"The hotkey {cfg.QuickMenu} is in use by another app. Pick another in Settings.", ToolTipIcon.Warning);
+        }
+        catch (Exception)
+        {
+            // Service not reachable yet; the next config.changed event retries.
+        }
+    }
+
+    private void ShowMenuAtCursor()
+    {
+        var menu = _icon.ContextMenuStrip!;
+        HotkeyManager.SetForegroundWindow(menu.Handle);
+        menu.Show(Cursor.Position);
     }
 
     private async Task RebuildMenuAsync()
@@ -215,6 +252,7 @@ public sealed class TrayController : IDisposable
 
     public void Dispose()
     {
+        _hotkey.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
         _banner.Close();

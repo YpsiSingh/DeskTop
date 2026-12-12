@@ -1,3 +1,4 @@
+using PowerGuard.Core.Security;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using PowerGuard.Core.Abstractions;
@@ -132,8 +133,11 @@ public sealed class OwnerSetHandler : IRequestHandler
     private readonly IAuditLog _audit;
     private readonly IClock _clock;
 
-    public OwnerSetHandler(ConfigStore config, IAccountResolver accounts, IAuditLog audit, IClock clock)
+    private readonly CredentialGate? _gate;
+
+    public OwnerSetHandler(ConfigStore config, IAccountResolver accounts, IAuditLog audit, IClock clock, CredentialGate? gate = null)
     {
+        _gate = gate;
         _config = config;
         _accounts = accounts;
         _audit = audit;
@@ -150,6 +154,7 @@ public sealed class OwnerSetHandler : IRequestHandler
 
         if (!_accounts.TryResolveUser(account, out var sid, out var name))
             throw new IpcCommandException(IpcErrorCodes.NotFound, $"'{account}' is not a known user account.");
+        _gate?.Demand(context, $"transfer ownership to {name}");
 
         var previous = _config.OwnerSid;
         var next = _config.Snapshot();

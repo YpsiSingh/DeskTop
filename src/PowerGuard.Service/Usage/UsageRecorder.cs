@@ -335,8 +335,7 @@ public sealed class UsageAuditLog : IAuditLog
     public void Write(AuditEntry entry)
     {
         _inner.Write(entry);
-        _recorder.Value.Record(Audit, entry.CallerSid, null, null,
-            $"{entry.Category}: {entry.Message}" + (entry.Command is null ? "" : $" [{entry.Command}]"), entry.TimestampUtc);
+        _recorder.Value.Record(Audit, entry.CallerSid, null, null, AuditDetail.Format(entry), entry.TimestampUtc);
     }
 
     public IReadOnlyList<AuditEntry> Recent(int max = 500) => _inner.Recent(max);

@@ -68,6 +68,8 @@ public static class Program
         services.AddSingleton<IClock>(SystemClock.Instance);
         services.AddSingleton<IFileAclManager, WindowsFileAclManager>();
         services.AddSingleton<IAccountResolver, WindowsAccountResolver>();
+        services.AddSingleton<ICredentialVerifier, WindowsCredentialVerifier>();
+        services.AddSingleton<CredentialGate>();
         // Audit entries go to Serilog (file + Event Log), memory (last 500), and the hash-chained usage log.
         services.AddSingleton<IAuditLog>(sp => new UsageAuditLog(new InMemoryAuditLog(500, SerilogAuditSink.Write),
             new Lazy<UsageRecorder>(sp.GetRequiredService<UsageRecorder>)));
@@ -96,7 +98,9 @@ public static class Program
         services.AddSingleton<IRequestHandler, UsageTodayHandler>();
         services.AddSingleton<IRequestHandler, UsageQueryHandler>();
         services.AddSingleton<IRequestHandler, UsageVerifyHandler>();
-        services.AddSingleton<IRequestHandler>(sp => new UsageExportHandler(sp.GetRequiredService<UsageQueryService>()));
+        services.AddSingleton<IRequestHandler, AuditListHandler>();
+        services.AddSingleton<IRequestHandler>(sp => new UsageExportHandler(sp.GetRequiredService<UsageQueryService>(),
+            (r, scope, f, t) => PowerGuard.Core.Reports.UsagePdfReport.Render(r, scope, f, t, TimeZoneInfo.Local, DateTimeOffset.UtcNow)));
         services.AddSingleton<ISessionLocker>(sp => sp.GetRequiredService<SessionHelperManager>());
         services.AddSingleton<IPowerManager, WindowsPowerManager>();
         services.AddSingleton(sp =>
@@ -133,6 +137,7 @@ public static class Program
         services.AddSingleton(sp => new ScheduleRunner(sp.GetRequiredService<ActionCoordinator>(), sp.GetRequiredService<IAuditLog>(),
             sp.GetRequiredService<IClock>(), sp.GetRequiredService<ConfigStore>().Snapshot, pause: sp.GetRequiredService<PauseState>()));
         services.AddHostedService<LimitsService>();
+        services.AddHostedService<ReportService>();
         services.AddSingleton<IRequestHandler>(sp =>
         {
             var limits = sp.GetRequiredService<SessionLimitTracker>();
@@ -174,7 +179,10 @@ public static class Program
             Log.Error("No owner is configured. Only SYSTEM can use PowerGuard until the installer sets {Key}\\{Value}.",
                 OwnerBootstrap.RegistryKey, OwnerBootstrap.ValueName);
         else
+        {
             acl.SecureDirectory(paths.Root, config.OwnerSid);
+            TryApplyServiceDacl(config.OwnerSid);
+        }
 
         var store = new ConfigStore(paths.ConfigFile, acl, config);
         if (ConfigValidator.IsValidSid(config.OwnerSid)) store.Persist();
@@ -186,8 +194,22 @@ public static class Program
             if (string.Equals(cfg.OwnerSid, lastOwner, StringComparison.OrdinalIgnoreCase)) return;
             lastOwner = cfg.OwnerSid;
             acl.SecureDirectory(paths.Root, cfg.OwnerSid);
+            TryApplyServiceDacl(cfg.OwnerSid);
         };
         return store;
+    }
+
+    private static void TryApplyServiceDacl(string ownerSid)
+    {
+        if (!Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService()) return;
+        try
+        {
+            ServiceDaclManager.Apply("PowerGuard", ownerSid);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not apply the service DACL for owner {Owner}", ownerSid);
+        }
     }
 
     /// <summary>

@@ -14,3 +14,10 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet build PowerGuard.sln -c Release
       - run: dotnet test tests/PowerGuard.Tests -c Release --no-build --logger "trx;LogFileName=results.trx"
+      - name: Publish and build MSI (unsigned)
+        shell: pwsh
+        run: ./scripts/build.ps1 -SkipTests -Version 0.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerGuard-msi
+          path: artifacts/msi/

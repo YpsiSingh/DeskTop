@@ -13,7 +13,7 @@ flowchart LR
     end
 
     subgraph Other["Any user session (incl. non-owners)"]
-        Helper["Session helper<br/>(PowerGuard.Service.exe --session-helper)<br/>GetLastInputInfo, toasts,<br/>foreground-app sampling"]
+        Helper["Session helper<br/>(PowerGuard.Tray.exe --session-helper)<br/>GetLastInputInfo, toasts,<br/>foreground-app sampling"]
     end
 
     subgraph Svc["PowerGuard.Service (Windows Service, LocalSystem)"]
@@ -26,6 +26,7 @@ flowchart LR
         Act["ActionCoordinator<br/>(one pending system action)"]
         Usage["UsageRecorder<br/>+ heartbeat"]
         Audit["AuditLog"]
+        Rep["ReportService<br/>(daily / weekly)"]
         W32["Win32 adapters<br/>ISessionManager · IPowerManager<br/>IIdleMonitor · IFileAclManager"]
     end
 
@@ -33,6 +34,7 @@ flowchart LR
         CfgFile[("config.json")]
         Db[("usage.db<br/>SQLite WAL<br/>hash-chained RawEvents")]
         Logs[("logs\\*.log")]
+        Reports[("Reports\\*.pdf / *.csv")]
     end
 
     EventLog[("Windows Event Log<br/>source: PowerGuard")]
@@ -51,6 +53,7 @@ flowchart LR
     Cfg --> CfgFile
     Usage --> Db
     Audit --> Logs & EventLog & Db
+    Rep --> Reports
 ```
 
 Project responsibilities:
@@ -87,7 +90,8 @@ Response:
 
 Error codes: `BadRequest`, `UnsupportedVersion`, `UnknownCommand`, `Unauthorized`,
 `ElevationRequired`, `ValidationFailed`, `Conflict` (another system action is pending),
-`NotFound`, `Internal`.
+`NotFound`, `CredentialRequired` (send the request again with `args.credential = { user?, password }`),
+`Internal`.
 
 Server-to-client events (Phase 3) use a second connection opened with `events.subscribe`;
 the server then writes frames shaped `{ "v":1, "event":"action.pending", "data":{…} }`.
@@ -98,7 +102,7 @@ the server then writes frames shaped `{ "v":1, "event":"action.pending", "data":
 | `status` | 1 | – | `{ version, ownerSid, ownerName, caller, uptime, paused, pendingAction }` |
 | `config.get` | 1 | – | full config |
 | `config.set` | 1 | `{ config }` | `{ applied: true }` or `ValidationFailed` with `details[]` |
-| `owner.set` | 1 | `{ account }` (`DOMAIN\user` or SID) | `{ ownerSid, ownerName }`; caller must be elevated |
+| `owner.set` | 1 | `{ account, credential? }` (`DOMAIN\user` or SID) | `{ ownerSid, ownerName }`; caller must be elevated |
 | `sessions.list` | 2 | – | `[{ sessionId, userSid, userName, domain, state, logonTimeUtc, isRemote }]` |
 | `action.schedule` | 2 | `{ action, delaySeconds, force, target? { sessionId \| userName \| all } }` | `{ pendingAction }` |
 | `action.cancel` | 2 | `{ id? }` | `{ cancelled }` |
@@ -109,7 +113,9 @@ the server then writes frames shaped `{ "v":1, "event":"action.pending", "data":
 | `usage.today` | 5 | – | per-user summary |
 | `usage.export` | 5/7 | `{ format: csv\|pdf, from, to, user? }` | `{ fileName, contentBase64 }` (client writes the file, so the file lands with the caller's rights) |
 | `usage.verify` | 5 | – | `{ verified, rowCount, brokenAtRow? }` |
-| `audit.list` | 7 | `{ limit ≤ 500, filter? }` | `[{ … }]` |
+| `audit.list` | 7 | `{ max ≤ 500, days ≤ 400, category?, severity?, text? }` | `{ source: usage.db\|memory, count, entries: [{ timeUtc, category, severity, message, userSid, user, command }] }` newest first |
+| `limits.status` | 4 | – | `[{ sessionId, userName, usedMinutes, remainingMinutes, basis, reason, exempt, cancelled }]` |
+| `limits.cancel` | 4 | `{ sessionId }` | `{ cancelled }` |
 
 ## 3. Security model
 
@@ -129,17 +135,24 @@ the server then writes frames shaped `{ "v":1, "event":"action.pending", "data":
    - requires both SIDs to match each other and the owner (or be SYSTEM).
    Any mismatch returns `Unauthorized` and is audited (Event Log warning + audit row) with the
    caller SID, process id and command.
-4. **Elevation-gated commands.** `owner.set` requires the owner's token to be elevated. An optional
-   Windows credential re-prompt (`CredUIPromptForWindowsCredentials`) is done client-side before
-   `action.schedule` with target `all` and before `owner.set`, then verified service-side with
-   `LogonUser` (Phase 7, setting `requireCredentialPrompt`).
+4. **Elevation-gated commands and password re-prompt.** `owner.set` requires the owner's token to be
+   elevated. With `requireCredentialPrompt` on, "Log off ALL" and `owner.set` also need the caller's
+   Windows password: the service answers `CredentialRequired`, the tray shows the Windows Security
+   prompt (`CredUIPromptForWindowsCredentials`, current user only) and the CLI a masked prompt, and the
+   service verifies it itself with `LogonUserW` (network logon) and checks the resulting token's SID
+   equals the verified caller. The password is removed from the request before anything can log it;
+   successes and failures are audited (without the password). Failed attempts count toward the
+   account lockout policy.
 5. **Data at rest.** `%ProgramData%\PowerGuard` and everything in it gets a protected DACL with
    only SYSTEM and the owner (full control); inheritance from ProgramData is removed. The service
    re-applies this at every start and after ownership transfer. Config is only written by the
    service (atomic temp-file + replace).
-6. **Service DACL.** The installer sets the service security descriptor so only SYSTEM and the
-   owner can stop, pause or reconfigure it (Administrators keep READ_CONTROL/WRITE_DAC so an admin
-   can recover). Recovery actions: restart after 5 s, 3 times.
+6. **Service DACL.** The installer (`PermissionEx` on the service) and the service itself at every
+   start and ownership change (`SetServiceObjectSecurity`) set
+   `D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRRC;;;<owner>)(A;;CCLCSWLOCRRCWD;;;BA)(A;;CCLCSWLOCRRC;;;IU)`:
+   SYSTEM full control; the owner can query, start and stop; Administrators can query and change
+   the DACL (recovery) but not stop it directly; interactive users can only query. Recovery actions:
+   restart after 10 s, three times a day.
 7. **Client-side gate.** Tray and CLI check, before showing controls, that the current user SID
    equals the owner SID returned by `status`; on access denied at connect they show
    "PowerGuard is managed by another user".
@@ -164,6 +177,12 @@ the server then writes frames shaped `{ "v":1, "event":"action.pending", "data":
 - Times are stored in UTC with the local offset recorded per row, so DST is resolved at read time.
 - `usage.export` returns file contents to the client so exports are written with the caller's
   rights, never by SYSTEM into arbitrary paths.
-- Email delivery of reports is out of scope; scheduled reports are saved to an owner-chosen folder.
-- Build/test runs on Linux CI for Core and the cross-platform tests; Windows-only tests (real pipe
-  and ACL behaviour) run on a Windows agent.
+- Email delivery of reports is out of scope. Scheduled reports are saved by the service to
+  `%ProgramData%\PowerGuard\Reports`, which inherits the SYSTEM + owner ACL. The service never writes
+  to a user-chosen path, which avoids SYSTEM following a link planted in a user folder.
+- The audit list survives restarts because every audit entry is also an `Audit` row in the
+  hash-chained `RawEvents` table; the in-memory buffer (last 500) is only a fallback.
+- The quick-menu hotkey is registered by the owner's tray (`RegisterHotKey`), so it works only in the
+  owner's session; if another app holds the gesture the tray says so and the owner picks another.
+- Everything except the MSI builds on Linux with `EnableWindowsTargeting`; Windows-only tests (real
+  pipe, ACL and `LogonUser` behaviour) and the WiX build run on the Windows CI agent.

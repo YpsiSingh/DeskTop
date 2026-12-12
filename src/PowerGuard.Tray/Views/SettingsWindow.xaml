@@ -1,8 +1,9 @@
 <Window x:Class="PowerGuard.Tray.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PowerGuard.Tray.Controls"
         Style="{StaticResource FluentWindow}"
-        Title="PowerGuard settings" Width="820" Height="620" WindowStartupLocation="CenterScreen">
+        Title="PowerGuard settings" Width="1020" Height="760" WindowStartupLocation="CenterScreen">
     <DockPanel Margin="16">
         <!-- Footer: validation errors + save -->
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -183,6 +184,12 @@
                                 <TextBox Text="{Binding IdleThresholdMinutes, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left"/>
                                 <TextBlock Text="Keep records for (days)" Margin="0,8,0,2"/>
                                 <TextBox Text="{Binding RetentionDays, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left"/>
+                                <TextBlock Text="Scheduled reports (saved to C:\ProgramData\PowerGuard\Reports)" Margin="0,10,0,4"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox Content="Daily" IsChecked="{Binding ReportsDaily}" Margin="0,0,12,0"/>
+                                    <CheckBox Content="Weekly" IsChecked="{Binding ReportsWeekly}" Margin="0,0,12,0"/>
+                                    <ComboBox ItemsSource="{Binding ReportFormats}" SelectedItem="{Binding ReportsFormat}" Width="70"/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}" BorderBrush="{DynamicResource Idle}">
@@ -197,17 +204,95 @@
             </TabItem>
 
             <TabItem Header="Usage">
-                <StackPanel Margin="16,0,0,0">
-                    <TextBlock Text="Usage" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Style="{StaticResource Caption}" Text="Timeline, heatmap, summaries and exports arrive with usage logging (Phases 5 and 7)."/>
-                </StackPanel>
+                <DockPanel Margin="16,0,0,0" DataContext="{Binding Usage}">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Usage" Style="{StaticResource SectionTitle}"/>
+                        <WrapPanel Margin="0,0,0,8">
+                            <TextBlock Text="From" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <DatePicker SelectedDate="{Binding FromDate}" Width="120"/>
+                            <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0,6,0"/>
+                            <DatePicker SelectedDate="{Binding ToDate}" Width="120"/>
+                            <TextBlock Text="User" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding Users}" Text="{Binding SelectedUser, UpdateSourceTrigger=LostFocus}" IsEditable="True" Width="170"/>
+                            <CheckBox Content="Active time only" IsChecked="{Binding ActiveOnly}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource AccentButton}" Margin="12,0,0,0"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="This week" Command="{Binding ThisWeekCommand}" Margin="0,0,6,0"/>
+                            <Button Content="This month" Command="{Binding ThisMonthCommand}" Margin="0,0,6,0"/>
+                            <Button Content="Last 90 days" Command="{Binding Last90DaysCommand}" Margin="0,0,18,0"/>
+                            <Button Content="Export CSV…" Command="{Binding ExportCsvCommand}" Margin="0,0,6,0"/>
+                            <Button Content="Export PDF…" Command="{Binding ExportPdfCommand}"/>
+                        </WrapPanel>
+                        <UniformGrid Rows="1" Margin="0,0,0,4">
+                            <Border Style="{StaticResource Card}" Margin="0,0,6,0"><StackPanel>
+                                <TextBlock Text="Today" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Today}" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,6,0"><StackPanel>
+                                <TextBlock Text="This week" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Week}" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,6,0"><StackPanel>
+                                <TextBlock Text="This month" Style="{StaticResource Caption}"/><TextBlock Text="{Binding Month}" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                            <Border Style="{StaticResource Card}" Margin="0,0,6,0"><StackPanel>
+                                <TextBlock Text="Average session" Style="{StaticResource Caption}"/><TextBlock Text="{Binding AverageSession}" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                            <Border Style="{StaticResource Card}"><StackPanel>
+                                <TextBlock Text="Longest session" Style="{StaticResource Caption}"/><TextBlock Text="{Binding LongestSession}" FontSize="20" FontWeight="SemiBold"/></StackPanel></Border>
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,8">
+                            <Run Text="{Binding BasisText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding StatusText, Mode=OneWay}"/>
+                        </TextBlock>
+                        <TextBlock Text="Calendar" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,8">
+                            <controls:CalendarHeatmap Cells="{Binding Heatmap}"/>
+                        </ScrollViewer>
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock Text="Timeline" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                <Rectangle Width="10" Height="10" Fill="{DynamicResource Active}" Margin="0,0,4,0"/><TextBlock Text="Active" Margin="0,0,10,0"/>
+                                <Rectangle Width="10" Height="10" Fill="{DynamicResource Idle}" Margin="0,0,4,0"/><TextBlock Text="Idle" Margin="0,0,10,0"/>
+                                <Rectangle Width="10" Height="10" Fill="{DynamicResource Locked}" Margin="0,0,4,0"/><TextBlock Text="Locked" Margin="0,0,10,0"/>
+                                <Rectangle Width="10" Height="10" Fill="{DynamicResource Border}" Margin="0,0,4,0"/><TextBlock Text="Disconnected" Margin="0,0,16,0"/>
+                                <TextBlock Text="Zoom" Margin="0,0,6,0"/>
+                                <Slider Minimum="0.5" Maximum="12" Value="{Binding Zoom}" Width="140" ToolTip="Ctrl + mouse wheel also zooms"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <controls:UsageTimeline Lanes="{Binding Lanes}" Zoom="{Binding Zoom}" HorizontalAlignment="Left"/>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
 
             <TabItem Header="Audit Log">
-                <StackPanel Margin="16,0,0,0">
-                    <TextBlock Text="Audit log" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Style="{StaticResource Caption}" Text="The last 500 audit events and hash-chain integrity status arrive in Phase 7. Until then see the Application event log (source PowerGuard)."/>
-                </StackPanel>
+                <DockPanel Margin="16,0,0,0" DataContext="{Binding Audit}">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Audit log" Style="{StaticResource SectionTitle}"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Verify now" Command="{Binding VerifyCommand}"/>
+                                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">
+                                    <Run Text="Hash-chain integrity: " FontWeight="SemiBold"/><Run Text="{Binding IntegrityText, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DockPanel>
+                        </Border>
+                        <WrapPanel Margin="0,0,0,8">
+                            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Width="190" Margin="0,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" Width="100" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,6,0" ToolTip="Search message or user"/>
+                            <Button Content="Refresh" Command="{Binding RefreshCommand}" Style="{StaticResource AccentButton}" Margin="0,0,6,0"/>
+                            <Button Content="Export CSV…" Command="{Binding ExportCsvCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" Margin="0,0,0,6"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal" CanUserAddRows="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding Time, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="140"/>
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="70"/>
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="150"/>
+                            <DataGridTextColumn Header="User" Binding="{Binding User}" Width="150"/>
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </TabItem>
 
             <TabItem Header="About">

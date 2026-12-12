@@ -56,6 +56,16 @@ internal static class PgMain
             }
 
             var response = await client.SendAsync(cmd.Command, cmdArgs);
+            if (!response.Ok && response.Error?.Code == IpcErrorCodes.CredentialRequired)
+            {
+                // RequireCredentialPrompt is on: the service checks the password itself (LogonUser).
+                Console.Error.WriteLine(response.Error.Message);
+                var password = ReadMaskedPassword($"Password for {WindowsIdentity.GetCurrent().Name}: ");
+                if (password is null) return ExitError;
+                var retryArgs = cmdArgs is null ? new JsonObject() : (JsonObject)cmdArgs.DeepClone();
+                retryArgs["credential"] = new JsonObject { ["password"] = password };
+                response = await client.SendAsync(cmd.Command, retryArgs);
+            }
             return await HandleResponseAsync(response, cmd);
         }
         catch (PowerGuardAccessDeniedException ex)
@@ -81,6 +91,24 @@ internal static class PgMain
         return Print(response, cmd);
     }
 
+    /// <summary>Reads a password without echoing it. Returns null if input is redirected or empty.</summary>
+    private static string? ReadMaskedPassword(string prompt)
+    {
+        if (Console.IsInputRedirected) return null;
+        Console.Error.Write(prompt);
+        var sb = new System.Text.StringBuilder();
+        while (true)
+        {
+            var key = Console.ReadKey(intercept: true);
+            if (key.Key == ConsoleKey.Enter) break;
+            if (key.Key == ConsoleKey.Escape) { sb.Clear(); break; }
+            if (key.Key == ConsoleKey.Backspace) { if (sb.Length > 0) sb.Length--; continue; }
+            if (!char.IsControl(key.KeyChar)) sb.Append(key.KeyChar);
+        }
+        Console.Error.WriteLine();
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
     private static int Print(IpcResponse response, ParsedCommand cmd)
     {
         if (!response.Ok)
@@ -90,6 +118,7 @@ internal static class PgMain
             return response.Error?.Code switch
             {
                 IpcErrorCodes.Unauthorized => ExitDenied,
+                IpcErrorCodes.CredentialRequired => ExitDenied,
                 IpcErrorCodes.ElevationRequired => ExitDenied,
                 _ => ExitError,
             };
@@ -148,6 +177,17 @@ internal static class PgMain
         {
             Console.WriteLine(text.GetValue<string>());
             if (cmd.Command == Commands.UsageVerify && response.Result?["verified"]?.GetValue<bool>() == false) return ExitError;
+            return ExitOk;
+        }
+
+        if (cmd.Command == Commands.AuditList && response.Result?["entries"] is JsonArray entries)
+        {
+            if (entries.Count == 0) Console.WriteLine("No audit entries match.");
+            foreach (var e in entries.OfType<JsonObject>().Reverse())
+            {
+                var at = e["timeUtc"]!.GetValue<DateTimeOffset>().ToLocalTime();
+                Console.WriteLine($"{at:yyyy-MM-dd HH:mm:ss}  {e["severity"],-7} {e["category"],-22} {e["user"],-24} {e["message"]}");
+            }
             return ExitOk;
         }
 

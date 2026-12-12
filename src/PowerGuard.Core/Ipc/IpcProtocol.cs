@@ -48,6 +48,7 @@ public static class IpcErrorCodes
     public const string ValidationFailed = "ValidationFailed";
     public const string Conflict = "Conflict";
     public const string NotFound = "NotFound";
+    public const string CredentialRequired = "CredentialRequired";
     public const string Internal = "Internal";
 }
 

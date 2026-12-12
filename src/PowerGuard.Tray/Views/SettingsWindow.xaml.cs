@@ -9,6 +9,11 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         DataContext = vm;
-        Loaded += async (_, _) => await vm.LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            await vm.LoadAsync();
+            await vm.Usage.RefreshAsync();
+            await vm.Audit.RefreshAsync();
+        };
     }
 }

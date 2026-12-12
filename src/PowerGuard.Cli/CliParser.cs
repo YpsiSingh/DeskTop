@@ -35,6 +35,7 @@ public static partial class CliParser
           pg usage --from 2026-12-01 --to 2026-12-12 [--user <name>] [--active-only]
           pg usage export --format csv|pdf --out <path> [--from ..] [--to ..] [--user ..]
           pg usage verify                        Check the usage log hash chain
+          pg audit [--max 50] [--days 90] [--category X] [--severity Warning] [--text t]
         """;
 
     public static ParsedCommand Parse(IReadOnlyList<string> argv, int currentSessionId = 0)
@@ -61,6 +62,7 @@ public static partial class CliParser
             "config" => ParseConfig(opts),
             "usage" => ParseUsage(opts),
             "limits" => ParseLimits(opts),
+            "audit" => ParseAudit(opts),
             _ => throw new CliUsageException($"Unknown command '{argv[0]}'.\n\n{Usage}"),
         };
         opts.EnsureAllConsumed();
@@ -139,6 +141,26 @@ public static partial class CliParser
 
     private static int Int(string s, string name) =>
         int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : throw new CliUsageException($"{name} must be a number.");
+
+    private static ParsedCommand ParseAudit(Options o)
+    {
+        var args = new JsonObject { ["max"] = ParseInt(o.Optional("--max") ?? "50", "--max", 1, 500) };
+        if (o.Optional("--days") is { } days) args["days"] = ParseInt(days, "--days", 1, 400);
+        if (o.Optional("--category") is { } category) args["category"] = category;
+        if (o.Optional("--severity") is { } severity)
+        {
+            if (severity.ToLowerInvariant() is not ("info" or "warning" or "error"))
+                throw new CliUsageException("--severity must be info, warning or error.");
+            args["severity"] = severity;
+        }
+        if (o.Optional("--text") is { } text) args["text"] = text;
+        return new(Commands.AuditList, args);
+    }
+
+    private static int ParseInt(string value, string name, int min, int max) =>
+        int.TryParse(value, out var n) && n >= min && n <= max
+            ? n
+            : throw new CliUsageException($"{name} must be a number from {min} to {max}.");
 
     private static ParsedCommand ParseUsage(Options o)
     {

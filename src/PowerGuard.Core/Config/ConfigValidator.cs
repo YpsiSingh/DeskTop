@@ -93,6 +93,15 @@ public static partial class ConfigValidator
             errors.Add("usageLogging.idleThresholdMinutes must be between 1 and 240.");
         if (u.RetentionDays < 7 || u.RetentionDays > 3650)
             errors.Add("usageLogging.retentionDays must be between 7 and 3650.");
+        if (u.Reports is null)
+            errors.Add("usageLogging.reports is required.");
+        else
+        {
+            if (u.Reports.Format is not ("pdf" or "csv"))
+                errors.Add("usageLogging.reports.format must be \"pdf\" or \"csv\".");
+            if (u.Reports.KeepDays is < 7 or > 3650)
+                errors.Add("usageLogging.reports.keepDays must be between 7 and 3650.");
+        }
 
         return errors;
     }

@@ -25,10 +25,22 @@ public sealed class ServiceConnection : IDisposable
         return await client.SendAsync(command, args, _cts.Token).ConfigureAwait(false);
     }
 
-    /// <summary>Sends and throws <see cref="ServiceCommandException"/> on an error response.</summary>
+    /// <summary>
+    /// Sends and throws <see cref="ServiceCommandException"/> on an error response. When the service asks
+    /// for a password (RequireCredentialPrompt), shows the Windows Security prompt once and retries.
+    /// </summary>
     public async Task<JsonNode?> CallAsync(string command, JsonObject? args = null)
     {
         var r = await SendAsync(command, args).ConfigureAwait(false);
+        if (!r.Ok && r.Error?.Code == IpcErrorCodes.CredentialRequired)
+        {
+            var message = r.Error.Message;
+            var cred = System.Windows.Application.Current.Dispatcher.Invoke(() => CredentialPrompt.Ask(message));
+            if (cred is null) throw new ServiceCommandException(new IpcError { Code = IpcErrorCodes.CredentialRequired, Message = "Cancelled." });
+            var retry = args is null ? new JsonObject() : (JsonObject)args.DeepClone();
+            retry["credential"] = new JsonObject { ["user"] = cred.Value.User, ["password"] = cred.Value.Password };
+            r = await SendAsync(command, retry).ConfigureAwait(false);
+        }
         if (!r.Ok) throw new ServiceCommandException(r.Error!);
         return r.Result;
     }
