@@ -17,7 +17,8 @@ public static class PipeSecurityFactory
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
         var system = new SecurityIdentifier(WellKnownSids.LocalSystem);
-        security.SetOwner(system);
+        // No explicit owner: Windows refuses (ERROR_INVALID_OWNER) an owner the creating token
+        // does not hold, so the creator's default owner is used (SYSTEM when run by the service).
 
         // Deny ACEs are evaluated first: block every remote (SMB) client outright.
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSids.Network),
