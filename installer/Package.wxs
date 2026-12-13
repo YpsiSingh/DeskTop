@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PowerGuard installer (WiX v4).
+  - Installs the service (LocalSystem, delayed auto-start, restart on failure) and applies its DACL.
+  - Registers the "PowerGuard" Event Log source.
+  - Records the installing user as owner (HKLM\SOFTWARE\PowerGuard\InstallOwnerSid); the service
+    secures %ProgramData%\PowerGuard to SYSTEM + owner on first start.
+  - Starts the tray only for the owner (owner's HKCU Run key).
+  - Uninstall removes %ProgramData%\PowerGuard unless KEEPLOGS=1.
+  Silent install for another owner:  msiexec /i PowerGuard.msi OWNERSID=S-1-5-21-... /qn
+  Keep data on uninstall:            msiexec /x PowerGuard.msi KEEPLOGS=1
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="PowerGuard" Manufacturer="PowerGuard" Version="$(var.ProductVersion)"
+           UpgradeCode="6B2C4E0A-6F0B-4C55-9C3E-6E1C2B9F4A11" Scope="perMachine" Compressed="yes" InstallerVersion="500">
+    <SummaryInformation Description="PowerGuard power and session manager" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of PowerGuard is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Launch Condition="Privileged" Message="PowerGuard must be installed by an administrator." />
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="PowerGuard needs 64-bit Windows 10 or later." />
+
+    <!-- Owner = the user running setup (UserSID is set by Windows Installer); can be overridden on the command line. -->
+    <Property Id="OWNERSID" Secure="yes" />
+    <SetProperty Id="OWNERSID" Value="[UserSID]" After="AppSearch" Sequence="both" Condition="NOT OWNERSID" />
+    <Property Id="KEEPLOGS" Secure="yes" />
+    <SetProperty Id="PGDATADIR" Value="[CommonAppDataFolder]PowerGuard" After="CostFinalize" Sequence="execute" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PowerGuard" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="Service" Directory="INSTALLFOLDER">
+      <Component Id="ServiceExe" Bitness="always64">
+        <File Id="ServiceExe" Source="$(var.PublishDir)service\PowerGuard.Service.exe" KeyPath="yes" />
+        <ServiceInstall Id="PowerGuardService" Name="PowerGuard" DisplayName="PowerGuard"
+                        Description="Scheduled shutdown, session limits, triggers and usage logging. Managed by a single owner."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
+          <ServiceConfig DelayedAutoStart="yes" OnInstall="yes" OnReinstall="yes" />
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart" RestartServiceDelayInSeconds="10" ResetPeriodInDays="1" />
+          <!-- SYSTEM full; owner start/stop/query; Administrators query + change DACL (recovery); interactive users query.
+               The service re-applies this at start and on ownership change (ServiceDaclManager). -->
+          <PermissionEx Sddl="D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRRC;;;[OWNERSID])(A;;CCLCSWLOCRRCWD;;;BA)(A;;CCLCSWLOCRRC;;;IU)" />
+        </ServiceInstall>
+        <ServiceControl Id="PowerGuardControl" Name="PowerGuard" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <Component Id="OwnerRegistration" Bitness="always64">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\PowerGuard">
+          <RegistryValue Name="InstallOwnerSid" Type="string" Value="[OWNERSID]" KeyPath="yes" />
+        </RegistryKey>
+        <!-- Admin recovery value written by the service's reset-owner switch. -->
+        <RemoveRegistryValue Root="HKLM" Key="SOFTWARE\PowerGuard" Name="PendingResetOwnerSid" />
+      </Component>
+
+      <Component Id="EventSource" Bitness="always64">
+        <util:EventSource Name="PowerGuard" Log="Application" KeyPath="yes"
+                          EventMessageFile="[WindowsFolder]Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" />
+      </Component>
+
+      <Component Id="DataFolderCleanup" Condition="NOT KEEPLOGS" Bitness="always64">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\PowerGuard" Name="DataFolder" Type="string" Value="[PGDATADIR]" KeyPath="yes" />
+        <util:RemoveFolderEx On="uninstall" Property="PGDATADIR" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Cli" Directory="INSTALLFOLDER">
+      <Component Id="CliExe" Bitness="always64">
+        <File Id="CliExe" Source="$(var.PublishDir)cli\pg.exe" KeyPath="yes" />
+        <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="yes" Permanent="no" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Tray" Directory="INSTALLFOLDER">
+      <Component Id="TrayExe" Bitness="always64">
+        <File Id="TrayExe" Source="$(var.PublishDir)tray\PowerGuard.Tray.exe" KeyPath="yes" />
+      </Component>
+      <!-- Per-machine install, but HKCU here is the installing user's (= owner's) hive, so only the owner gets the tray at sign-in.
+           Other users' sessions still get the session helper, which the service launches itself. -->
+      <Component Id="TrayAutostart" Bitness="always64">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="PowerGuard"
+                       Type="string" Value="&quot;[INSTALLFOLDER]PowerGuard.Tray.exe&quot;" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="3E0F2C7B-52A7-4F7E-9E0C-8B7A4D1C2E55">
+        <Shortcut Id="TrayShortcut" Name="PowerGuard" Description="PowerGuard tray and settings"
+                  Target="[INSTALLFOLDER]PowerGuard.Tray.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\PowerGuard" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="PowerGuard" Level="1">
+      <ComponentGroupRef Id="Service" />
+      <ComponentGroupRef Id="Cli" />
+      <ComponentGroupRef Id="Tray" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- Launch the tray for the owner when setup finishes interactively. -->
+    <CustomAction Id="LaunchTray" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]PowerGuard.Tray.exe&quot;" Return="asyncNoWait" Impersonate="yes" Execute="immediate" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchTray" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt;= 4 AND OWNERSID = UserSID" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

@@ -1,0 +1,6 @@
+GetLastInputInfo
+LockWorkStation
+GetForegroundWindow
+GetWindowThreadProcessId
+GetWindowText
+GetWindowTextLength

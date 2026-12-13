@@ -1,0 +1,65 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{6F955BD8-3A4F-4F33-AE21-035B08FB7FDF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerGuard.Core", "src\PowerGuard.Core\PowerGuard.Core.csproj", "{9F223497-5892-4F0F-857B-B6047EAB6998}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerGuard.Service", "src\PowerGuard.Service\PowerGuard.Service.csproj", "{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerGuard.Cli", "src\PowerGuard.Cli\PowerGuard.Cli.csproj", "{486C1B17-25EF-4437-8039-8332995D115D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{D358263C-F725-424F-89EA-4D09F0805D6B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerGuard.Tests", "tests\PowerGuard.Tests\PowerGuard.Tests.csproj", "{300D2286-D1D2-4E40-82EE-5B3ED17F595B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerGuard.Tray", "src\PowerGuard.Tray\PowerGuard.Tray.csproj", "{2E2AD163-74DD-45E4-A11E-19473442FAC3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9F223497-5892-4F0F-857B-B6047EAB6998}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9F223497-5892-4F0F-857B-B6047EAB6998}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9F223497-5892-4F0F-857B-B6047EAB6998}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9F223497-5892-4F0F-857B-B6047EAB6998}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{486C1B17-25EF-4437-8039-8332995D115D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{486C1B17-25EF-4437-8039-8332995D115D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{486C1B17-25EF-4437-8039-8332995D115D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{486C1B17-25EF-4437-8039-8332995D115D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{300D2286-D1D2-4E40-82EE-5B3ED17F595B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{300D2286-D1D2-4E40-82EE-5B3ED17F595B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{300D2286-D1D2-4E40-82EE-5B3ED17F595B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{300D2286-D1D2-4E40-82EE-5B3ED17F595B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|x64.Build.0 = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Debug|x86.Build.0 = Debug|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|x64.ActiveCfg = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|x64.Build.0 = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|x86.ActiveCfg = Release|Any CPU
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{2E2AD163-74DD-45E4-A11E-19473442FAC3} = {6F955BD8-3A4F-4F33-AE21-035B08FB7FDF}
+		{9F223497-5892-4F0F-857B-B6047EAB6998} = {6F955BD8-3A4F-4F33-AE21-035B08FB7FDF}
+		{CE08EACA-CCFA-4BAD-BF43-9B3B032C972A} = {6F955BD8-3A4F-4F33-AE21-035B08FB7FDF}
+		{486C1B17-25EF-4437-8039-8332995D115D} = {6F955BD8-3A4F-4F33-AE21-035B08FB7FDF}
+		{300D2286-D1D2-4E40-82EE-5B3ED17F595B} = {D358263C-F725-424F-89EA-4D09F0805D6B}
+	EndGlobalSection
+EndGlobal
